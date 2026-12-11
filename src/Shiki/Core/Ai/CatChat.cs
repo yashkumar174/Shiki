@@ -61,7 +61,7 @@ public sealed record AddressAsk(AddressKind Kind, string Name);
 public enum PlanState { Waiting, Running, Done, Failed, Declined, Skipped }
 
 /// <summary>Something the cat wants to do to files. Nothing runs until the person presses Do it.</summary>
-/// <summary>"Which Yash?": the options as buttons; the pick goes back as the person's answer.</summary>
+/// <summary>"Which Rahul?": the options as buttons; the pick goes back as the person's answer.</summary>
 public sealed class ChoiceItem(string question, IReadOnlyList<string> options) : ChatItem
 {
     public string Question { get; } = question;
@@ -98,7 +98,7 @@ public sealed class PlanItem(string summary, IReadOnlyList<PlanStep> steps) : Ch
     public bool AddressReady => Ask is not { } ask || Addresses.Clean(ask.Kind, Address) != null;
     public IReadOnlyList<PlanStep> Steps { get; } = steps;
     public PlanState State { get; internal set; } = PlanState.Waiting;
-    /// <summary>Several things on one card ("email Tausif and WhatsApp Mummy"): each with its own summary, state and outcome.</summary>
+    /// <summary>Several things on one card ("email Riya and WhatsApp Mummy"): each with its own summary, state and outcome.</summary>
     public IReadOnlyList<PlanItem> Parts { get; init; } = [];
     /// <summary>The step running now (0-based) while Running.</summary>
     public int Current { get; internal set; }
@@ -1655,7 +1655,7 @@ public sealed class CatChat(CatHands hands)
                     _items.Add(new CatDid("\uE77B", $"Looked up \"{who}\" in your contacts: {people.Count}"));
                     return string.Join("\n", people.Take(8).Select(Line));
                 }
-                // Nobody by that spelling: maybe it was misheard. Names that sound like it ("Tosef" is Tausif).
+                // Nobody by that spelling: maybe it was misheard. Names that sound like it ("Reeya" is Riya).
                 var alike = People.SoundsLike(who);
                 var lines = new List<string>();
                 foreach (var soundsLike in alike)
@@ -1776,7 +1776,7 @@ public sealed class CatChat(CatHands hands)
                     ? list.EnumerateArray().Select(o => (o.GetString() ?? "").Trim()).Where(o => o.Length > 0).Distinct().Take(6).ToList() : [];
                 if (question.Length == 0 || options.Count < 2) return "A choice needs a question and at least two options.";
                 _items.Add(new ChoiceItem(question, options));
-                return "The options are on a card with a button each. Ask the question in one short line without listing the options again (e.g. \"Which Yash?\"), and stop: their pick (or what they say) comes as their next message.";
+                return "The options are on a card with a button each. Ask the question in one short line without listing the options again (e.g. \"Which Rahul?\"), and stop: their pick (or what they say) comes as their next message.";
             }
             case "gmail_mark":
             {

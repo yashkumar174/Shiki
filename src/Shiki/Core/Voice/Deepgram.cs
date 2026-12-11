@@ -326,7 +326,7 @@ public sealed class DeepgramLive : ILiveStream
         // Give them a moment more; new words cancel this and the next pause decides again.
         _waiting?.Cancel();
         var waiting = _waiting = new CancellationTokenSource();
-        // Four seconds: people stop to think mid-sentence ("send it to… Tausif"); new words cancel this.
+        // Four seconds: people stop to think mid-sentence ("send it to… Riya"); new words cancel this.
         _ = Task.Delay(4000, waiting.Token).ContinueWith(t => { if (!t.IsCanceled) End(); }, TaskScheduler.Default);
     }
 

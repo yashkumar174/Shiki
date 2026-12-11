@@ -330,10 +330,10 @@ public partial class App : Application
                 {
                     await People.RefreshContacts(force: true);
                     Log.Info("names-test: for speech: " + string.Join(", ", People.ForSpeech(30)));
-                    foreach (var heardName in new[] { "torsive", "Tosef", "Tauzif", "yesh", "mommy", "kumar" })
+                    foreach (var heardName in new[] { "Rhea", "Reeya", "Ria", "yesh", "mommy", "kumar" })
                         Log.Info($"names-test: \"{heardName}\" sounds like: {string.Join(" | ", People.SoundsLike(heardName))}");
                     if (args.Length > 2 && args[1] == "learn") People.Learn(args[2], args[3]);
-                    Log.Info($"names-test: fix \"send the photos to torsive\" -> \"{People.Fix("send the photos to torsive")}\"");
+                    Log.Info($"names-test: fix \"send the photos to Rhea\" -> \"{People.Fix("send the photos to Rhea")}\"");
                     Log.Info($"names-test: known tausif@example.com={People.Known("tausif@example.com")} 919000000001={People.Known("919000000001")} someone@new.com={People.Known("someone@new.com")}");
                 });
                 break;
@@ -703,6 +703,10 @@ public partial class App : Application
                     }
                     catch (Exception ex) { Log.Info($"write-try {writeAsk} failed: {ex.Message}"); }
                 });
+                break;
+            case "update-check":
+                // Dev aid: look for a new release now (and download it), to the log.
+                _ = System.Threading.Tasks.Task.Run(async () => Log.Info("update-check: " + await Updater.Check()));
                 break;
             case "where-test":
                 // Dev aid: where the cat thinks the PC is, and a known point (Jamshedpur's Bistupur) matched to its town.
@@ -1316,6 +1320,7 @@ public partial class App : Application
                 new SettingSwitch("Quick sends and reminders", "\"WhatsApp Mummy that I'm on my way\", \"email this to me\", \"remind me at 5 to call the bank\": done in a second on this PC, without waiting for Claude. Anything unclear still goes to Claude.", () => _settings.QuickPath, () => { _settings.QuickPath = !_settings.QuickPath; _settings.Save(); }, "sending"),
                 new SettingSwitch("Morning briefing", $"The first \"Hey {CatName}\" of the day (after 4 am), said on its own, tells you today's meetings, the emails that matter and tasks due. Say \"brief me\" or \"good morning\" any time for it.", () => _settings.BriefingOnWake, () => { _settings.BriefingOnWake = !_settings.BriefingOnWake; _settings.Save(); }, "day"),
                 new SettingSwitch("Keep my last 30 voice requests", "As sound files on this PC only (Shiki's data folder, voice-clips), so speech engines can be tested on your own voice. Nothing is uploaded by itself.", () => _settings.KeepVoiceClips, () => { _settings.KeepVoiceClips = !_settings.KeepVoiceClips; VoiceClips.On = _settings.KeepVoiceClips; _settings.Save(); }, "voiceadvanced"),
+                new SettingSwitch("Update by itself", "New versions come from Shiki's GitHub page: downloaded quietly, then a note offers to restart (or it goes in the next time Shiki closes).", () => _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); if (_settings.AutoUpdate) Updater.Start(); else Updater.Stop(); }),
                 new SettingSwitch("Know my town", "From Windows' location, matched to the nearest town on this PC: only the town's name goes to Claude, so \"the cheapest flight to Goa\" starts from where you are. Or say \"I live in Jamshedpur\".", () => _settings.UseLocation, () => { _settings.UseLocation = !_settings.UseLocation; _settings.Save(); if (_settings.UseLocation) _ = Where.Refresh(); }),
                 new SettingSwitch("Privacy guard", "Card numbers, Aadhaar and PAN numbers, passwords and keys in documents or copied text are hidden on this PC before anything goes to Claude.", () => _settings.PrivacyGuard, () => { _settings.PrivacyGuard = !_settings.PrivacyGuard; Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard; _settings.Save(); }, "privacy"),
                 new SettingSwitch("Suggest what to do with downloads", "A HEIC photo, a huge video, an archive: one tap to fix it. Worked out on this PC.", () => _settings.SuggestDownloads, () => { _settings.SuggestDownloads = !_settings.SuggestDownloads; _settings.Save(); }, "files"),
@@ -1462,6 +1467,8 @@ public partial class App : Application
         StartPhoneLink();
         StartBrowserBridge();
         if (_settings.UseLocation && string.IsNullOrWhiteSpace(_settings.HomeCity)) _ = Where.Refresh();
+        Updater.Ready += version => Dispatcher.BeginInvoke(() => OfferUpdate(version));
+        if (_settings.AutoUpdate) Updater.Start();
         ApplyShotPile();
         WatchPc();
         _calls = new CallWatcher();
@@ -2210,6 +2217,17 @@ public partial class App : Application
         return own != null
             ? $"Started in {own.Browser ?? "your browser"}: watch the new tab, or carry on with your own work. The pill at the top right has Stop."
             : "Started in Shiki's own browser window. If a site asks you to sign in, do it there once and it'll remember. The pill at the top right has Stop.";
+    }
+
+    /// <summary>A new version is downloaded: a note with Restart now (otherwise it goes in when Shiki next closes).</summary>
+    void OfferUpdate(string version)
+    {
+        ToastWindow? toast = null;
+        toast = ToastWindow.Message($"Shiki {version} is ready", "The new version is downloaded. Restart now, or it goes in by itself the next time Shiki closes.", null,
+            ("Restart now", () => { toast!.CloseAnimated(); Updater.RestartNow(); }),
+            ("Later", () => toast!.CloseAnimated()));
+        ToastHost.Show(toast);
+        AiLog.Write("update", $"{version} downloaded");
     }
 
     void StartBrowserBridge()

@@ -335,7 +335,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
             }
             text = latin;
         }
-        // Mishearings it was told about ("torsive" is Tausif) put right.
+        // Mishearings it was told about ("Rhea" is Riya) put right.
         text = People.Fix(text);
         // A conversation is turns of you talking to the cat. A long stretch of words while it waited,
         // or turn after turn, is more likely a video or other people: stop rather than keep going.

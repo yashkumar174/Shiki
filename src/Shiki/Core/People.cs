@@ -14,8 +14,8 @@ namespace Shiki.Core;
 /// <summary>
 /// The people the person talks about, so their names come out right: names from their Google
 /// contacts and from what the cat remembers go to the speech engine as words to expect; a name it
-/// still mishears is matched by how it sounds ("Tosef" is Tausif); and a correction ("it's Tausif,
-/// not torsive") is kept, so the same mishearing fixes itself. Also knows who they've already
+/// still mishears is matched by how it sounds ("Reeya" is Riya); and a correction ("it's Riya,
+/// not Rhea") is kept, so the same mishearing fixes itself. Also knows who they've already
 /// messaged or emailed (a send to them gets a countdown instead of a card).
 /// </summary>
 public static class People
@@ -48,7 +48,7 @@ public static class People
         }
     }
 
-    /// <summary>People the cat remembers ("Tausif's email is …" gives Tausif).</summary>
+    /// <summary>People the cat remembers ("Riya's email is …" gives Riya).</summary>
     static IEnumerable<string> Remembered() =>
         Preferences.All.Select(f => Regex.Match(f, @"^(?:My )?(.+?)'s (?:email|e-mail|WhatsApp|number|phone|mobile)\b", RegexOptions.IgnoreCase))
             .Where(m => m.Success).Select(m => m.Groups[1].Value.Trim()).Where(n => n.Length > 1 && !n.Equals("own", StringComparison.OrdinalIgnoreCase));
@@ -103,7 +103,7 @@ public static class People
     // ---- Sounds like ----
 
     /// <summary>
-    /// How a name sounds, roughly: the spellings that sound alike made the same ("Tausif",
+    /// How a name sounds, roughly: the spellings that sound alike made the same ("Riya",
     /// "Tosif", "Tousif" all come to "tosif"; "ph" is "f", "w" is "v", doubled letters once).
     /// </summary>
     public static string Sound(string name)
@@ -140,7 +140,7 @@ public static class People
 
     /// <summary>
     /// The known names that sound like a misheard one, closest first: by the whole name, or its
-    /// first word ("Tosef" finds "Tausif Ansari").
+    /// first word ("Reeya" finds "Riya Sharma").
     /// </summary>
     public static List<string> SoundsLike(string heard, int most = 3)
     {
@@ -161,7 +161,7 @@ public static class People
 
     // ---- Corrections ----
 
-    /// <summary>What was misheard and what was meant ("torsive" → "Tausif").</summary>
+    /// <summary>What was misheard and what was meant ("Rhea" → "Riya").</summary>
     public static IReadOnlyDictionary<string, string> Corrections
     {
         get

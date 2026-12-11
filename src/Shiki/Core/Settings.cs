@@ -101,6 +101,9 @@ public sealed class Settings
 
     /// <summary>The cat knows the town the PC is in (from Windows' location), for travel, weather and "near me".</summary>
     public bool UseLocation { get; set; } = true;
+
+    /// <summary>Shiki downloads new versions from its GitHub Releases by itself and offers to restart.</summary>
+    public bool AutoUpdate { get; set; } = true;
     /// <summary>The person's town, typed by them (wins over Windows' location).</summary>
     public string? HomeCity { get; set; }
     /// <summary>Keep the last 30 voice requests as sound on this PC, to compare speech engines on this voice.</summary>

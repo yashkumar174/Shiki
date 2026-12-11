@@ -269,7 +269,7 @@ public sealed class HomePage(DashKit k, DashboardHost host, Action seeAll, Actio
         var ink = Color.FromRgb(0x10, 0x23, 0x3F);
         var stack = new StackPanel();
         stack.Children.Add(k.Text($"Ask {host.CatName()}", 26, ink, font: DashKit.Pixel));
-        var hint = k.Text("\"Email the invoice to Tausif\", \"play Seedhe Maut\", \"remind me at 5\".", 13.5, DashKit.A(ink, 0xC8), wrap: true);
+        var hint = k.Text("\"Email the invoice to Riya\", \"play Seedhe Maut\", \"remind me at 5\".", 13.5, DashKit.A(ink, 0xC8), wrap: true);
         hint.Margin = new Thickness(0, 6, 40, 16);
         stack.Children.Add(hint);
         var box = new DockPanel();

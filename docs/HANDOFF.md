@@ -175,7 +175,7 @@ Spotify Web API was ruled out (2026 change: developer mode needs Premium; top-tr
 
 ## 8. Data files in `%LOCALAPPDATA%\Shiki`
 
-`settings.json` (all settings), `preferences.json` (remembered facts, e.g. "Tausif's email is tausif@example.com", "Mummy's WhatsApp is 919000000001", "My own email (when I say me or myself) is you@example.com"; since v2.39 numbers and emails typed into a new-person card are saved the same way, your own as "My own WhatsApp (when I say me or myself) is …" (an older "Me's WhatsApp is …" line is still read); since v2.41 learned habits are kept here too, e.g. "WhatsApp: use WhatsApp Web in Chrome, not the app." or `"the logo photos" means: D:\… | D:\…`), `corrections.json` ("torsive" → Tausif), `contact-names.json` (36 names, refreshed daily), `spotify-picks.json` (acdc, seedhe maut, pink floyd… → songs), `elevenlabs-voices.json`, `tasks.json`, `routines.json`, `history.json`, `index.db` (search inside files, ~4,267 docs), `meetings/`, `models/` (Whisper, background-removal model), `undo/`, `google-access.txt`, `log.txt` (app log), `cat-log.txt` (everything the cat did).
+`settings.json` (all settings), `preferences.json` (remembered facts, e.g. "Riya's email is tausif@example.com", "Mummy's WhatsApp is 919000000001", "My own email (when I say me or myself) is you@example.com"; since v2.39 numbers and emails typed into a new-person card are saved the same way, your own as "My own WhatsApp (when I say me or myself) is …" (an older "Me's WhatsApp is …" line is still read); since v2.41 learned habits are kept here too, e.g. "WhatsApp: use WhatsApp Web in Chrome, not the app." or `"the logo photos" means: D:\… | D:\…`), `corrections.json` ("Rhea" → Riya), `contact-names.json` (36 names, refreshed daily), `spotify-picks.json` (acdc, seedhe maut, pink floyd… → songs), `elevenlabs-voices.json`, `tasks.json`, `routines.json`, `history.json`, `index.db` (search inside files, ~4,267 docs), `meetings/`, `models/` (Whisper, background-removal model), `undo/`, `google-access.txt`, `log.txt` (app log), `cat-log.txt` (everything the cat did).
 
 **As of 11 November 2026:** VoiceEngine = **elevenlabs** (Scribe), **WakeWord off** (talk key Alt+V only), cat **mochi named "melloo"** at level 6 wearing headphones, the dashboard dark, PhoneFolder unset (so Pictures\From phone, which is in OneDrive on this PC). Earlier notes, still true unless changed above: VoiceEngine and WakeEngine = **deepgram**, SpeechLanguage = Hindi + English, HindiScript = **roman**, **TalkBack = off** (they turned replies-out-loud off; reminders then don't speak either), TalkVoice = ElevenLabs Adam, FollowUpSeconds 8, VoiceAnswers on, CountdownSends on, wake word on with only-my-voice, **QuickPath on** (v2.40), **BriefingOnWake on** (v2.42; `LastWake` remembers the last "Hey Sky" so only the first of the day brings the briefing). Both new switches are in Settings → Ask the cat.
 
@@ -197,7 +197,7 @@ Spotify Web API was ruled out (2026 change: developer mode needs Premium; top-tr
 
 - **Files:** convert any image/video/audio/PDF/document, size limits, form photos (exam, passport, visa, signature), background removal, scan, OCR copy text, QR read/make, PDF toolkit (edit pages, sign, lock/unlock, page numbers, split, merge), zip/extract, the wheel (Shift+drag), Explorer right-click, snip and convert, screen recorder, colour picker.
 - **Cat:** moods from the PC, levels and skins, calm/lively/still, stays on top (re-lifts itself if a window slips over it, v2.28), quips, only-my-voice.
-- **Ask the cat (Claude):** chat in the bubble and dashboard, plan cards, choice cards ("Which Yash?"), web search and fetch, documents (ask, summarise, read aloud, translate), clipboard magic, smart rename, file chores (tidy with undo, disk space, backup), search inside files, paw to ask (point at the screen), "what's this error?", memory (preferences, recent context), habits.
+- **Ask the cat (Claude):** chat in the bubble and dashboard, plan cards, choice cards ("Which Rahul?"), web search and fetch, documents (ask, summarise, read aloud, translate), clipboard magic, smart rename, file chores (tidy with undo, disk space, backup), search inside files, paw to ask (point at the screen), "what's this error?", memory (preferences, recent context), habits.
 - **Google:** Gmail search/read/draft/send with attachments (up to 25 MB, through the API, never the browser), save attachments, Calendar add/move/delete/invite, Contacts with sounds-like matching.
 - **Messaging:** WhatsApp text and files (app or WhatsApp Web), countdown for known people, addresses remembered after first use; for someone new, the card has a box for the number (+91 filled in) or email, checked as you type or say it, then **Save and send** (v2.39).
 - **"Say it and it happens" (v2.40–v2.42):** quick sends and reminders without waiting for Claude; several things in one sentence on one card with one yes; habits learned from corrections ("no, I always use WhatsApp Web", "just the photos, no text", "the logo photos" = these files); the **morning briefing** (today's meetings, emails that matter, tasks due) on the first "Hey Sky" of the day or "brief me" any time, then it listens for what's next.
@@ -218,7 +218,7 @@ Spotify Web API was ruled out (2026 change: developer mode needs Premium; top-tr
 | 2.32 | WhatsApp files without the mouse; spoken reminders |
 | 2.33 | Slim scrollbar in the bubble |
 | 2.34 | ElevenLabs voices (2.34.1: connection warm-up) |
-| 2.35 | "Which Yash?" choice cards; Spotify that really plays; instant commands for typed requests |
+| 2.35 | "Which Rahul?" choice cards; Spotify that really plays; instant commands for typed requests |
 | 2.36 | Quicker end-of-speech, quick first-time music lookup, Spotify switching while playing |
 | 2.37 | English letters only; two-part requests go to Claude |
 | 2.38 | Contact names for the speech engine, sounds-like names, learned corrections, 5-second countdown for known people |
@@ -275,7 +275,7 @@ Spotify Web API was ruled out (2026 change: developer mode needs Premium; top-tr
 
 3. *(Suggestion, not discussed yet)* More quick-path patterns (calendar: "put lunch with Rahul on Friday at 1"; music and PC commands chained with sends).
 4. Hold sends a few seconds as an undo window (partly done via the countdown).
-5. *(Suggestion)* "Find the photos, email them to Tausif": a find step inside one-go requests (today the files must be selected or have a learned name).
+5. *(Suggestion)* "Find the photos, email them to Riya": a find step inside one-go requests (today the files must be selected or have a learned name).
 
 **Voice quality**
 
@@ -309,6 +309,6 @@ Spotify Web API was ruled out (2026 change: developer mode needs Premium; top-tr
 
 ## 14. People and facts the cat should know
 
-- Mummy (WhatsApp 919000000001), Tausif Ansari (tausif@example.com; another Tausif contact exists), two Yashes in contacts (Yash Choudhary yash.c@example.com and Yash Kumar = the user).
+- Mummy (WhatsApp 919000000001), Riya Sharma (tausif@example.com; another Riya contact exists), two Yashes in contacts (Rahul Mehta yash.c@example.com and Yash Kumar = the user).
 - The user listens through OnePlus Buds 3 at times (16 kHz call-quality mic; the laptop's 48 kHz mic hears names better).
 - The user likes AC/DC, Pink Floyd, Seedhe Maut, Arijit Singh / Kesariya.

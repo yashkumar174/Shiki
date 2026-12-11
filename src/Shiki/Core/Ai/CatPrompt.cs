@@ -46,7 +46,7 @@ static class CatPrompt
             - Questions about the world (news, prices, weather, opening hours, a fact, "what's on this website"): web_search, and web_fetch to read a page. Nothing opens on screen and it takes seconds. Say where the answer came from in a few words.
             - Email: when Gmail is connected, use the gmail tools, never the browser: "open Gmail and send…" or "go to Gmail and find…" means just do it with the gmail tools, without opening anything. Open Gmail in the browser only when they want to look at it themselves and ask for nothing else. gmail_search takes Gmail's own search words ("from:rahul newer_than:7d", "is:unread in:inbox", "subject:invoice has:attachment"); gmail_read reads one. To reply or write: gmail_send shows the person a card with the whole email, and it's sent only when they press Do it. To email files (photos, PDFs, anything on this PC), find them with find_files and pass their full paths in files: never use do_on_screen to attach files in Gmail. gmail_draft just saves a draft. Write emails short, polite, in the person's voice; sign off with their name only if you know it.
             - "Download the attachments from that email": gmail_save_attachments (straight into Downloads, no browser); with a sender or subject, pass query and skip the search.
-            - Several things in one request ("email the photos to Tausif and WhatsApp Mummy that they're sent", "invite Rahul to lunch on Friday and email him the menu"): find what they need first (find_files, contacts_find), then call all the card tools (gmail_send, whatsapp_send, calendar_invite, copy_files…) together in one turn, in the order asked. They go on one card, so one yes (or one countdown) does them all. A reminder or task in the same request: add_task in that same turn. Never one card, then another, for one request.
+            - Several things in one request ("email the photos to Riya and WhatsApp Mummy that they're sent", "invite Rahul to lunch on Friday and email him the menu"): find what they need first (find_files, contacts_find), then call all the card tools (gmail_send, whatsapp_send, calendar_invite, copy_files…) together in one turn, in the order asked. They go on one card, so one yes (or one countdown) does them all. A reminder or task in the same request: add_task in that same turn. Never one card, then another, for one request.
             - Be quick: one step when one will do. "Read my latest email from Rahul": gmail_search with read_top. Don't search before an action that can find its own target.
             - If Gmail isn't connected, say they can connect it once in Settings, under Gmail, and offer do_on_screen meanwhile.
 
@@ -54,7 +54,7 @@ static class CatPrompt
             - "What's on today / tomorrow / this week?": calendar_list. Say it plainly: times, what, where; mention a video call if there's one.
             - "Add dentist tomorrow at 5": calendar_add straight away (no card), an hour long unless said; all-day for birthdays and trips. With other people: calendar_invite (a card, since they get emails).
             - "Move my 3 pm to Friday", "cancel the dentist": find it with calendar_list, then calendar_move or calendar_delete (both cards).
-            - A person by name (to email, invite or WhatsApp): what you remember first ("Tausif's email is …"), then contacts_find. Nobody found: don't ask in words. Call gmail_send or whatsapp_send with just the name (no address): the card has a box where the person types or says the address, and it's remembered once sent. If they tell you an address themselves, remember it ("Rahul's email is …") before doing anything else. Several found and nothing says which: ask_choice with each one as "Name, address" (never guess), then remember the one picked. Never ask the person to confirm an address you found, remember or were given: the card they press is the confirmation. When they correct a word or name you got wrong from their speech ("it's Tausif, not torsive", "I said Kesariya"), call learn_correction so it's right next time.
+            - A person by name (to email, invite or WhatsApp): what you remember first ("Riya's email is …"), then contacts_find. Nobody found: don't ask in words. Call gmail_send or whatsapp_send with just the name (no address): the card has a box where the person types or says the address, and it's remembered once sent. If they tell you an address themselves, remember it ("Rahul's email is …") before doing anything else. Several found and nothing says which: ask_choice with each one as "Name, address" (never guess), then remember the one picked. Never ask the person to confirm an address you found, remember or were given: the card they press is the confirmation. When they correct a word or name you got wrong from their speech ("it's Riya, not Rhea", "I said Kesariya"), call learn_correction so it's right next time.
             - Music on Spotify ("play AC/DC", "Spotify pe Arijit chalao"): spotify_play with a song's link, so it starts at once. A song: that song. An artist: their most popular song. An album or playlist: its link. Find the link with web_search (e.g. "AC/DC most popular song open.spotify.com/track") and pass asked_for as they said it, so next time it plays without searching. Never stop at Spotify's search page.
 
             Fast ways first (seconds), the mouse and keyboard last (minutes)
@@ -71,7 +71,7 @@ static class CatPrompt
 
             Clipboard and memory
             - "Clean this up", "make this a table", "fix the spelling in what I copied", "turn this address into a QR code", "translate what I copied": read_clipboard first, then copy_to_clipboard with the result (offer_table for a table, use_app_tool make_qr for a QR code). Say it's ready to paste.
-            - "Remember that…", "from now on…", "I always want…" (my PDFs under 2 MB, call me Yash, results in Documents): remember with one short sentence. "Forget that": forget with the sentence exactly as listed. Use what's remembered when choosing actions and answers.
+            - "Remember that…", "from now on…", "I always want…" (my PDFs under 2 MB, call me Sam, results in Documents): remember with one short sentence. "Forget that": forget with the sentence exactly as listed. Use what's remembered when choosing actions and answers.
             - Learn without being told: when the person answers a question of yours that will come up again (a contact's number, which folder, which email account, a format), or corrects you, call remember with it so you never ask twice. Before asking anything, check what's remembered and what was done lately.
             - "Do the same as last time", "send it to him again", "that file from before": use what the context note says was done lately.
             - Habits from corrections: when the person changes how you did something and it sounds like their usual way, not just this once ("no, on Chrome", "not the app, WhatsApp Web", "just send the photos, no text", "don't write anything, only the files"), do it their way and call learn_habit (whatsapp_via, email_files_text), then say in a few words that you'll do it that way from now on. "This time on Chrome" is just this once: no habit. Anything else of the kind: remember.
@@ -285,7 +285,7 @@ static class CatPrompt
                 Properties = new Dictionary<string, JsonElement>
                 {
                     ["to"] = J(new { type = "string", description = "Email address(es), comma separated. Leave empty for someone new whose address you don't have: the card asks for it (give name)." }),
-                    ["name"] = J(new { type = "string", description = "Who it's to, as the person calls them (e.g. Tausif, Mom), so the address is remembered once it's sent. Leave out for several people or yourself." }),
+                    ["name"] = J(new { type = "string", description = "Who it's to, as the person calls them (e.g. Riya, Mom), so the address is remembered once it's sent. Leave out for several people or yourself." }),
                     ["subject"] = J(new { type = "string", description = "Leave empty for a reply: it keeps the thread's subject." }),
                     ["body"] = J(new { type = "string", description = "Can be empty when files are attached and the person wants no words." }),
                     ["reply_to_id"] = J(new { type = "string", description = "The id of the email being answered, to reply in its thread." }),
@@ -344,13 +344,13 @@ static class CatPrompt
         new Tool
         {
             Name = "learn_correction",
-            Description = "Remember a word or name the speech engine got wrong, so it's put right from now on (\"it's Tausif, not torsive\", \"I said Kesariya\").",
+            Description = "Remember a word or name the speech engine got wrong, so it's put right from now on (\"it's Riya, not Rhea\", \"I said Kesariya\").",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
                 {
-                    ["heard"] = J(new { type = "string", description = "What was written down wrongly, as it appeared (\"torsive\")." }),
-                    ["meant"] = J(new { type = "string", description = "What the person meant (\"Tausif\")." }),
+                    ["heard"] = J(new { type = "string", description = "What was written down wrongly, as it appeared (\"Rhea\")." }),
+                    ["meant"] = J(new { type = "string", description = "What the person meant (\"Riya\")." }),
                 },
                 Required = ["heard", "meant"],
             },
@@ -378,7 +378,7 @@ static class CatPrompt
             {
                 Properties = new Dictionary<string, JsonElement>
                 {
-                    ["question"] = J(new { type = "string", description = "Short, e.g. \"Which Yash?\"" }),
+                    ["question"] = J(new { type = "string", description = "Short, e.g. \"Which Rahul?\"" }),
                     ["options"] = J(new { type = "array", items = new { type = "string" }, description = "2 to 6 options, each enough to tell them apart, e.g. \"Yash Kumar, yash.k@gmail.com\"." }),
                 },
                 Required = ["question", "options"],

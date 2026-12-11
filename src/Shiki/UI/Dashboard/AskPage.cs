@@ -152,7 +152,7 @@ public sealed class ChatCards(DashKit k, CatChat chat, string catName, ImageSour
         return stack;
     }
 
-    /// <summary>"Which Yash?": a button per option; once answered, the pick is shown.</summary>
+    /// <summary>"Which Rahul?": a button per option; once answered, the pick is shown.</summary>
     UIElement Choice(ChoiceItem choice)
     {
         var stack = new StackPanel();
@@ -361,7 +361,7 @@ public sealed class ChatCards(DashKit k, CatChat chat, string catName, ImageSour
         return list;
     }
 
-    /// <summary>"Tausif's WhatsApp number" with a box (+91 already in it), and what's still missing under it.</summary>
+    /// <summary>"Riya's WhatsApp number" with a box (+91 already in it), and what's still missing under it.</summary>
     UIElement AddressBox(PlanItem plan, AddressAsk ask, Action<bool> ready)
     {
         var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };

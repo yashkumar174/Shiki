@@ -55,7 +55,7 @@ public static class QuickPath
 
     // ---- WhatsApp ----
 
-    // One to three words of a name ("Mummy", "Tausif Ansari"), never "him" or "the group".
+    // One to three words of a name ("Mummy", "Riya Sharma"), never "him" or "the group".
     const string Name = @"(?<name>[\p{L}][\p{L}'.]*(?: [\p{L}][\p{L}'.]*){0,2}?)";
     const string App = @"(?:whats ?app)";
     const string OnWeb = @"(?<web> on (?:chrome|whats ?app web|the web|the browser)| via (?:chrome|whats ?app web))";
@@ -81,7 +81,7 @@ public static class QuickPath
             var m = pattern.Match(text);
             if (!m.Success || !IsName(m.Groups["name"].Value)) continue;
             var body = m.Groups["text"].Value.Trim();
-            // "Ask Tausif on WhatsApp to call me": said to them, it's a please.
+            // "Ask Riya on WhatsApp to call me": said to them, it's a please.
             if (m.Groups["verb"].Value.Equals("ask", StringComparison.OrdinalIgnoreCase) && body.StartsWith("to ", StringComparison.OrdinalIgnoreCase))
                 body = "Please " + body[3..];
             else if (m.Groups["verb"].Value.Equals("tell", StringComparison.OrdinalIgnoreCase) && body.StartsWith("to ", StringComparison.OrdinalIgnoreCase))
@@ -110,7 +110,7 @@ public static class QuickPath
 
     static readonly Regex FilesTo = new($@"^(?<verb>email|e-mail|mail|send|forward|{App})(?<me> me)? (?<what>.+?)(?: (?:over )?to (?<who>me|myself|{Name}))?(?<via> (?:on|by|over|through|via) (?:e-?mail|mail|gmail|{App}))?$", I);
 
-    /// <summary>"Email this to me", "WhatsApp these to Tausif", "send the logo photos to Mummy on WhatsApp".</summary>
+    /// <summary>"Email this to me", "WhatsApp these to Riya", "send the logo photos to Mummy on WhatsApp".</summary>
     public static Files? SendFiles(string text)
     {
         var m = FilesTo.Match(text);
@@ -125,7 +125,7 @@ public static class QuickPath
         var via = m.Groups["via"].Value.ToLowerInvariant();
         bool whatsapp = verb.StartsWith("whats") || via.Contains("whats");
         bool email = verb is "email" or "e-mail" or "mail" || via.Contains("mail");
-        // "Send this to Tausif": which way isn't said (to me, it's email).
+        // "Send this to Riya": which way isn't said (to me, it's email).
         if (!whatsapp && !email)
         {
             if (who != "me") return null;
@@ -238,7 +238,7 @@ public static class QuickPath
             var who = Regex.Escape(candidate);
             foreach (var fact in Preferences.All)
             {
-                // "Tausif's email is …", or "When I say Yash … I mean Yash Choudhary (…)".
+                // "Riya's email is …", or "When I say Rahul … I mean Rahul Mehta (…)".
                 var m = Regex.Match(fact, $@"^{who}'s (?:{kind})\b.*?{address}", I);
                 if (!m.Success) m = Regex.Match(fact, $@"^when i say {who}\b.*?{address}", I);
                 if (m.Success && (kind.Contains("mail") || !fact.Contains('@'))) return (candidate, m.Groups["a"].Value.TrimEnd('.'));
