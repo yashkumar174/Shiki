@@ -1,0 +1,86 @@
+# Testing Shiki before a release
+
+Go down this list on the installed app. Each line says what to do and what should happen. Tick it, or note the time and send a screenshot if it doesn't (the log at `%LOCALAPPDATA%\Shiki\log.txt` shows every step).
+
+Things that need a key: anything marked **(Claude)** needs a Claude key in Settings → Ask the cat. Voice works best with a Deepgram key.
+
+## 1. The Shiki key (Alt+Space)
+
+Press means tap and let go; hold means keep it down.
+
+- [ ] **Nothing special in front** (the desktop, say): press Alt+Space. The bar opens in the upper middle of the screen with "Quick tools": Snip the screen, Point and ask, Record the screen, Pick a colour. Esc closes it; clicking elsewhere closes it.
+- [ ] **Search**: press, type `rec`. "Record the screen" comes first; Enter starts recording. Type `colour`, `qr`, `phone`, `tasks`, `settings`: each finds its action.
+- [ ] **Ask** (Claude): press, type `what's the time in London`, Enter. The Ask bubble opens and answers.
+- [ ] **Hold to talk**: hold Alt+Space, say "what's on my screen", pause 3 seconds while still holding, then let go. It sends only when you let go.
+- [ ] **Selected text** (Claude): in WhatsApp, Notepad or Gmail, type `i has went to market` and select it. Press Alt+Space: "For the text you selected in …" with Fix, Shorter, More polite, Translate, Write a reply. Click Fix: the writing card shows the fixed text; Enter puts it in place of the old text.
+- [ ] **Alt+1…5** picks a suggestion without the mouse (Alt+1 = Fix).
+- [ ] **Selected files**: in File Explorer select two photos, press Alt+Space: "For the 2 files you selected" with Compress, To PDF, Half size, Convert…. Compress makes smaller copies; Convert… opens the wheel.
+- [ ] **A web page**: on any page in Chrome, press: Summarise this page (Claude), Capture the whole page, Ask about this page.
+- [ ] **A message box**: open Notepad, type something, close it, and when it asks "Save?", press Alt+Space: "Explain this message".
+- [ ] **In a call**: during a Meet/Zoom/Teams call (mic on), press: "Take meeting notes".
+- [ ] **After a screenshot**: Win+Shift+S a snip, then press: "Keep collecting screenshots".
+- [ ] **Your app's menu doesn't open**: after Alt+Space in Notepad or File Explorer, letting go doesn't highlight the app's menu bar.
+- [ ] **Settings → Shortcuts**: "Shiki key" is listed and changeable; the "Extra shortcuts" switch turns the old per-tool shortcuts on and off (Ctrl+Alt+R etc. stop/start working).
+
+## 2. Talking and asking
+
+- [ ] **"Hey" + the cat's name** (if the wake word is on), then a request.
+- [ ] Ask (Claude) "remind me in 2 minutes to drink water": a card, Do it; the reminder pops up and is said aloud.
+- [ ] Ask "what's the battery", "volume 30", "dark mode on": instant, no card.
+- [ ] Ask (Claude) "find the cheapest bus from Bangalore to Goa": the answer has link buttons under it (redbus.in, goibibo.com…), one bubble.
+- [ ] Say "I live in Jamshedpur", then ask "find a bus to Goa tomorrow": it starts from Jamshedpur.
+- [ ] Dictation: in Notepad, use "Type by voice" from the bar and speak; the words are typed where the cursor is.
+
+## 3. Doing things on websites (Claude)
+
+- [ ] "Go to httpbin.org/forms/post and order a large pizza for Riya": Shiki's browser window opens, fills the form, and **asks** before Submit. Say No once (it stops), then again and Yes.
+- [ ] "Open github.com and tell me my repositories": it hands you the sign-in ("your turn"); sign in, Yes; it carries on. Ask again later: no sign-in needed.
+- [ ] "Log in to github with password test1234": it refuses to type the password.
+- [ ] Press Stop on the pill during a task: it stops.
+
+## 4. Files
+
+- [ ] Shift + drag a photo: the wheel; drop on PNG/JPG/PDF.
+- [ ] Right-click a file in Explorer → Show more options → Shiki: the menu works.
+- [ ] Size limit: a big photo under 200 KB.
+- [ ] Remove background on a photo of a person.
+- [ ] A PDF: Edit pages, Sign, Lock/Unlock, Merge two PDFs.
+- [ ] A Word file → PDF.
+- [ ] Snip the screen → Copy text: the text is on the clipboard.
+
+## 5. Screen tools
+
+- [ ] Point and ask (Claude): draw around something, ask "what is this?".
+- [ ] Record the screen, then stop it from the bar ("Stop recording").
+- [ ] Pick a colour: click anywhere, the hex is copied.
+- [ ] Screenshot pile: three Win+Shift+S snips, "Paste them all" into a WhatsApp chat.
+- [ ] Capture the whole page on a long web page: several screen-sized parts.
+- [ ] Live captions on a YouTube video, then off.
+
+## 6. Phone
+
+- [ ] The iPhone app (Expo Go) connects; after closing and reopening it reconnects by itself.
+- [ ] Send a photo and a video from the phone: they arrive full size; the note says "the same as on the phone".
+- [ ] Phone page: click a photo: the details panel (camera, ISO, ƒ, location); arrows step; Esc goes back.
+- [ ] Select several → Share (Windows' Share window opens), Copy, Delete (asks first, goes to the Recycle Bin).
+- [ ] "Send this to my phone" on a PDF.
+
+## 7. The cat
+
+- [ ] Drag the cat to the top (it hangs on a trapeze) and to a side wall (it slides down after a moment).
+- [ ] Double-click: the dashboard; right-click: the menu.
+- [ ] Rename a cat on the Cats page.
+
+## 8. Writing help (Claude)
+
+- [ ] Select text in any app, Alt+Space → Fix; also Shorter, Polite, Translate, Write a reply (copies the reply), and "More…" → your own words ("make it funnier").
+- [ ] Undo on the toast after Replace puts the old text back.
+
+## 9. Meetings (Claude)
+
+- [ ] Start a call: the offer to take notes appears; take notes for a minute, stop: the summary and to-dos appear on the Meetings page.
+
+## 10. Updates and settings
+
+- [ ] Settings → Update by itself is on; when a new version is out, a note says "Shiki X is ready" with Restart now.
+- [ ] Settings → Know my town, Privacy guard and the other switches change what they say.
