@@ -7,7 +7,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
-using Shiki.Shell;
 using Shiki.UI.Dashboard;
 
 namespace Shiki.UI;
@@ -15,31 +14,33 @@ namespace Shiki.UI;
 /// <summary>Something the bar can do: its name, icon, words it's found by, and what it does.</summary>
 public sealed record BarAction(string Title, string Glyph, Action Run, string Keywords = "", string? Hint = null);
 
-/// <summary>What the bar offers first for what's on screen ("For the text you selected": Fix, Shorter…).</summary>
+/// <summary>What the bar offers first for what's on screen ("Selected text": Fix, Shorter…).</summary>
 public sealed record BarContext(string Label, string? Detail, IReadOnlyList<BarAction> Chips);
 
 /// <summary>
-/// The Shiki bar, from the one Shiki key: a box to type to the cat or find an action, what fits
-/// what's on screen right now as buttons, then every action, searchable. Enter does the
-/// highlighted row; typing anything that isn't an action asks the cat.
+/// The Shiki bar, from the one Shiki key: a small card that pops up from the cat. A slim box to
+/// type to the cat (or find a tool), and a row of what fits what's on screen right now. The list
+/// of tools shows only while typing. Enter does the highlighted row, or the first suggestion.
 /// </summary>
 public sealed class ShikiBar : Window
 {
-    public const double CardWidth = 620;
-    const double Shadow = 18;
-    const int Rows = 7;
+    public const double CardWidth = 440;
+    const double Shadow = 16;
+    const int Rows = 5;
 
     readonly DashKit _k;
     readonly string _catName;
     readonly IReadOnlyList<BarAction> _actions;
+    readonly IReadOnlyList<BarAction> _chips;
     readonly Action<string> _ask;
     readonly TextBox _box;
     readonly StackPanel _list = new();
-    readonly ScrollViewer _scroll;
+    readonly Border _results;
     readonly List<(Border Row, Action Run)> _rows = [];
     UIElement? _suggestions;
     int _selected;
     bool _closing;
+    double _bottom = -1;
 
     DashPalette P => _k.P;
 
@@ -48,6 +49,7 @@ public sealed class ShikiBar : Window
         _k = new DashKit(palette);
         _catName = catName;
         _actions = actions;
+        _chips = context?.Chips ?? [];
         _ask = ask;
 
         Title = "Shiki";
@@ -62,12 +64,12 @@ public sealed class ShikiBar : Window
         UseLayoutRounding = true;
 
         // ---- The box ----
-        var face = new Image { Source = head, Width = 24, Height = 24, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        var face = new Image { Source = head, Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.NearestNeighbor);
         _box = new TextBox
         {
             FontFamily = DashKit.Sans,
-            FontSize = 18,
+            FontSize = 15,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Foreground = DashKit.B(P.Text),
@@ -75,7 +77,7 @@ public sealed class ShikiBar : Window
             SelectionBrush = DashKit.B(P.Accent),
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        var hint = _k.Text($"Ask {catName}, or find something to do…", 18, P.Faint);
+        var hint = _k.Text($"Ask {catName}, or find a tool…", 15, P.Faint);
         hint.IsHitTestVisible = false;
         hint.VerticalAlignment = VerticalAlignment.Center;
         _box.TextChanged += (_, _) =>
@@ -85,9 +87,9 @@ public sealed class ShikiBar : Window
             if (_suggestions != null) _suggestions.Visibility = _box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             Fill();
         };
-        var mic = _k.IconButton("\uE720", () => { Close(); talk(); }, $"Talk (or hold {keyText})", 15, P.Muted, 36);
+        var mic = _k.IconButton("\uE720", () => { Close(); talk(); }, $"Talk (or hold {keyText})", 13, P.Muted, 30);
         mic.VerticalAlignment = VerticalAlignment.Center;
-        var top = new DockPanel { Margin = new Thickness(18, 14, 12, 12) };
+        var top = new DockPanel { Margin = new Thickness(14, 10, 8, 10) };
         DockPanel.SetDock(face, Dock.Left);
         DockPanel.SetDock(mic, Dock.Right);
         top.Children.Add(face);
@@ -97,26 +99,21 @@ public sealed class ShikiBar : Window
         var stack = new StackPanel();
         stack.Children.Add(top);
 
-        // ---- What fits what's on screen ----
-        if (context != null && context.Chips.Count > 0)
+        // ---- One row: what fits what's on screen ----
+        if (_chips.Count > 0)
         {
-            var area = new StackPanel { Margin = new Thickness(18, 0, 18, 10) };
-            var label = _k.Text(context.Label, 12.5, P.Muted, FontWeights.SemiBold);
+            var area = new StackPanel { Margin = new Thickness(14, 0, 14, 8) };
+            var label = _k.Text(context!.Label, 11.5, P.Faint, FontWeights.SemiBold);
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
             area.Children.Add(label);
-            if (!string.IsNullOrWhiteSpace(context.Detail))
+            var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            for (int i = 0; i < _chips.Count; i++)
             {
-                var detail = _k.Text(context.Detail, 12.5, P.Faint);
-                detail.TextTrimming = TextTrimming.CharacterEllipsis;
-                detail.Margin = new Thickness(0, 2, 0, 0);
-                area.Children.Add(detail);
-            }
-            var chips = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            for (int i = 0; i < context.Chips.Count; i++)
-            {
-                var chip = context.Chips[i];
-                var button = _k.Button(chip.Title, () => Do(chip.Run), i == 0 ? DashKit.Pill.Accent : DashKit.Pill.Quiet, chip.Glyph, 13);
-                button.Margin = new Thickness(0, 0, 8, 8);
-                if (i < 9) button.ToolTip = $"Alt+{i + 1}";
+                var chip = _chips[i];
+                var button = _k.Button(chip.Title, () => Do(chip.Run), i == 0 ? DashKit.Pill.Accent : DashKit.Pill.Quiet, chip.Glyph, 12);
+                button.Padding = new Thickness(10, 5, 11, 6);
+                button.Margin = new Thickness(0, 0, 6, 6);
+                if (i < 9) button.ToolTip = i == 0 ? "Enter, or Alt+1" : $"Alt+{i + 1}";
                 chips.Children.Add(button);
             }
             area.Children.Add(chips);
@@ -126,22 +123,26 @@ public sealed class ShikiBar : Window
             {
                 // Alt+1…9: the suggestions, without the mouse.
                 var key = e.Key == Key.System ? e.SystemKey : e.Key;
-                if (Keyboard.Modifiers == ModifierKeys.Alt && key >= Key.D1 && key <= Key.D9 && key - Key.D1 < context.Chips.Count)
+                if (Keyboard.Modifiers == ModifierKeys.Alt && key >= Key.D1 && key <= Key.D9 && key - Key.D1 < _chips.Count)
                 {
                     e.Handled = true;
-                    Do(context.Chips[key - Key.D1].Run);
+                    Do(_chips[key - Key.D1].Run);
                 }
             };
         }
 
-        // ---- Everything, searchable ----
-        stack.Children.Add(new Border { Height = 1, Background = DashKit.B(P.Line), Margin = new Thickness(0, 0, 0, 6) });
-        _scroll = new ScrollViewer { Content = _list, MaxHeight = Rows * 46 + 8, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(8, 0, 8, 4) };
-        _scroll.Resources.Add(typeof(ScrollBar), DashboardWindow.ThinScrollBar(P, "0,4,2,4"));
-        stack.Children.Add(_scroll);
-        var keys = _k.Text($"Enter chooses · Esc closes · hold {keyText} to talk", 12, P.Faint);
-        keys.Margin = new Thickness(20, 4, 18, 14);
-        stack.Children.Add(keys);
+        // ---- The tools, only while typing ----
+        var scroll = new ScrollViewer { Content = _list, MaxHeight = Rows * 40 + 6, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll.Resources.Add(typeof(ScrollBar), DashboardWindow.ThinScrollBar(P, "0,4,2,4"));
+        _results = new Border
+        {
+            BorderBrush = DashKit.B(P.Line),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(6, 6, 6, 6),
+            Child = scroll,
+            Visibility = Visibility.Collapsed,
+        };
+        stack.Children.Add(_results);
 
         Content = new Border
         {
@@ -149,9 +150,9 @@ public sealed class ShikiBar : Window
             Background = DashKit.B(P.Card),
             BorderBrush = DashKit.B(P.Line),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(22),
+            CornerRadius = new CornerRadius(18),
             Child = stack,
-            Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 6, Direction = 270, Opacity = P.Dark ? 0.55 : 0.2 },
+            Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = P.Dark ? 0.5 : 0.18 },
         };
 
         PreviewKeyDown += (_, e) =>
@@ -163,24 +164,25 @@ public sealed class ShikiBar : Window
                 case Key.Up: e.Handled = true; Select(_selected - 1); break;
                 case Key.Enter:
                     e.Handled = true;
-                    if (_selected >= 0 && _selected < _rows.Count) Do(_rows[_selected].Run);
+                    if (_rows.Count > 0 && _selected < _rows.Count) Do(_rows[_selected].Run);
+                    else if (_chips.Count > 0) Do(_chips[0].Run);
                     break;
             }
         };
+        // It grows upwards from the cat: the bottom stays put as the list comes and goes.
+        SizeChanged += (_, _) => { if (_bottom >= 0) Top = _bottom - ActualHeight; };
         Closing += (_, _) => _closing = true;
         Deactivated += (_, _) => { if (!_closing) Close(); };
         Loaded += (_, _) => { _box.Focus(); Keyboard.Focus(_box); };
-        Fill();
     }
 
-    /// <summary>Centred on the screen with the mouse, a little above the middle (where the eye goes).</summary>
-    public void Place()
+    /// <summary>Just above the cat (its bottom centre here), kept on the screen.</summary>
+    public void Place(Point bottomCentre)
     {
-        double scale = NativeMethods.SystemScale;
-        NativeMethods.GetCursorPos(out var cursor);
-        var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cursor.X, cursor.Y)).WorkingArea;
-        Left = screen.Left / scale + (screen.Width / scale - Width) / 2;
-        Top = screen.Top / scale + screen.Height / scale * 0.18;
+        var area = SystemParameters.WorkArea;
+        Left = Math.Clamp(bottomCentre.X - Width / 2, area.Left - Shadow + 8, area.Right - Width + Shadow - 8);
+        _bottom = Math.Min(bottomCentre.Y + Shadow, area.Bottom + Shadow - 8);
+        Top = _bottom - (ActualHeight > 0 ? ActualHeight : 140);
     }
 
     void Do(Action run)
@@ -190,47 +192,40 @@ public sealed class ShikiBar : Window
         Dispatcher.BeginInvoke(run, System.Windows.Threading.DispatcherPriority.Background);
     }
 
-    /// <summary>The rows for what's typed: matching actions, and "Ask the cat" for anything else.</summary>
+    /// <summary>The rows for what's typed: matching tools, and "Ask the cat" for anything else.</summary>
     void Fill()
     {
         var query = _box.Text.Trim();
+        _rows.Clear();
+        _list.Children.Clear();
+        _results.Visibility = query.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (query.Length == 0) return;
+
         var words = query.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var found = new List<(BarAction Action, int Score)>();
         foreach (var a in _actions)
         {
-            if (words.Length == 0) { found.Add((a, 0)); continue; }
             var title = a.Title.ToLowerInvariant();
             var all = title + " " + a.Keywords.ToLowerInvariant();
             if (!words.All(w => all.Contains(w))) continue;
-            int score = title.StartsWith(words[0]) ? 3 : title.Contains(words[0]) ? 2 : 1;
-            found.Add((a, score));
+            found.Add((a, title.StartsWith(words[0]) ? 3 : title.Contains(words[0]) ? 2 : 1));
         }
-        var ordered = found.OrderByDescending(f => f.Score).Select(f => f.Action).ToList();
+        var ordered = found.OrderByDescending(f => f.Score).Select(f => f.Action).Take(8).ToList();
 
-        _rows.Clear();
-        _list.Children.Clear();
-        void Row(string title, string glyph, string? hint, Action run, bool askRow = false)
+        void Row(string title, string glyph, Action run, bool askRow = false)
         {
-            var icon = _k.Icon(glyph, 15, askRow ? P.Accent : P.Muted);
-            icon.Width = 22;
+            var icon = _k.Icon(glyph, 13, askRow ? P.Accent : P.Muted);
+            icon.Width = 20;
             icon.VerticalAlignment = VerticalAlignment.Center;
-            var text = _k.Text(title, 15, P.Text, askRow ? FontWeights.SemiBold : FontWeights.Medium);
+            var text = _k.Text(title, 13.5, P.Text, askRow ? FontWeights.SemiBold : FontWeights.Medium);
             text.TextTrimming = TextTrimming.CharacterEllipsis;
             text.VerticalAlignment = VerticalAlignment.Center;
-            text.Margin = new Thickness(12, 0, 0, 0);
+            text.Margin = new Thickness(10, 0, 0, 0);
             var dock = new DockPanel();
-            if (hint != null)
-            {
-                var h = _k.Text(hint, 12.5, P.Faint);
-                h.VerticalAlignment = VerticalAlignment.Center;
-                h.Margin = new Thickness(12, 0, 0, 0);
-                DockPanel.SetDock(h, Dock.Right);
-                dock.Children.Add(h);
-            }
             DockPanel.SetDock(icon, Dock.Left);
             dock.Children.Add(icon);
             dock.Children.Add(text);
-            var row = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 14, 10), Child = dock, Cursor = Cursors.Hand, Background = Brushes.Transparent };
+            var row = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 12, 8), Child = dock, Cursor = Cursors.Hand, Background = Brushes.Transparent };
             int index = _rows.Count;
             row.MouseEnter += (_, _) => Select(index);
             row.MouseLeftButtonUp += (_, e) => { e.Handled = true; Do(run); };
@@ -238,12 +233,12 @@ public sealed class ShikiBar : Window
             _list.Children.Add(row);
         }
 
-        // Typed something that's not clearly an action: asking the cat comes first.
-        bool actionFirst = ordered.Count > 0 && found.Max(f => f.Score) >= 3;
-        void AskRow() { if (query.Length > 0) Row($"Ask {_catName}: “{query}”", "\uE8BD", "Enter", () => _ask(query), askRow: true); }
-        if (!actionFirst) AskRow();
-        foreach (var a in ordered) Row(a.Title, a.Glyph, a.Hint, a.Run);
-        if (actionFirst) AskRow();
+        // Typed something that's not clearly a tool: asking the cat comes first.
+        bool toolFirst = ordered.Count > 0 && found.Max(f => f.Score) >= 3;
+        void AskRow() => Row($"Ask {_catName}: “{query}”", "\uE8BD", () => _ask(query), askRow: true);
+        if (!toolFirst) AskRow();
+        foreach (var a in ordered) Row(a.Title, a.Glyph, a.Run);
+        if (toolFirst) AskRow();
         Select(0);
     }
 

@@ -24,11 +24,16 @@ public partial class App
     int _shikiHotkeyId = -1;
     ShikiBar? _bar;
     bool _barOpening;
+    // The key is down (held): its repeats aren't new presses.
+    bool _keyDown;
 
     void ShikiKey()
     {
+        // Held down, the key repeats; Windows sends each repeat as a new press. One press counts once.
+        if (_keyDown) return;
         if (_bar != null) { _bar.Close(); return; }
         if (_barOpening) return;
+        _keyDown = true;
         // Alt let go alone would open the app's menu bar: a keystroke in between stops that.
         TypeText.MaskAlt();
         var key = Hotkey.Parse(_settings.ShikiHotkey) is { } hotkey ? System.Windows.Input.KeyInterop.VirtualKeyFromKey(hotkey.Key) : 0;
@@ -40,11 +45,10 @@ public partial class App
             bool down = key != 0 && TypeText.Down(key);
             if (!talking && down && pressed.ElapsedMilliseconds >= 380)
             {
-                // Held: talk, until it's let go.
+                // Held: talk (the small voice pill above the cat), until it's let go.
                 talking = true;
                 Log.Info("Shiki key held: listening");
-                ShowAskBubble();
-                if (_bubble != null && !Chat.Busy)
+                if (!Chat.Busy && _voice is not { Active: true } && ShowVoicePill())
                 {
                     Voice.Held = true;
                     _ = Voice.Listen();
@@ -53,6 +57,7 @@ public partial class App
             }
             if (down) return;
             watch.Stop();
+            _keyDown = false;
             if (talking)
             {
                 if (_voice is { Active: true } voice)
@@ -89,13 +94,21 @@ public partial class App
         var palette = (_settings.DashboardDark ?? DashPalette.WindowsIsDark()) ? DashPalette.Night : DashPalette.Light;
         var bar = _bar = new ShikiBar(palette, CatSprites.Head(Skin), CatName, _settings.ShikiHotkey, BarContextFor(now), BarActions(now),
             text => AskFromBar(text, now),
-            () => { ShowAskBubble(); if (_bubble != null && !Chat.Busy) _ = Voice.Listen(); });
+            TalkFromBar);
         bar.Closed += (_, _) => { if (_bar == bar) _bar = null; };
-        bar.Place();
+        // It pops up from the cat.
+        bar.Place(BubbleSpot(null));
         bar.Show();
         NativeMethods.ForceForeground(new System.Windows.Interop.WindowInteropHelper(bar).Handle);
         bar.Activate();
         if (typed != null) bar.Type(typed);
+    }
+
+    /// <summary>Talk: the small voice pill above the cat, listening.</summary>
+    void TalkFromBar()
+    {
+        if (Chat.Busy || _voice is { Active: true }) return;
+        if (ShowVoicePill()) _ = Voice.Listen();
     }
 
     /// <summary>Typed something to the cat: the chat, with the files that were selected (if any) as what "these" means.</summary>
@@ -115,19 +128,15 @@ public partial class App
     /// <summary>What fits what's on screen, first.</summary>
     BarContext? BarContextFor(ScreenNow now)
     {
-        string Snip(string text) { var t = System.Text.RegularExpressions.Regex.Replace(text.Trim(), @"\s+", " "); return t.Length > 90 ? t[..89] + "…" : t; }
-
         if (now.SelectedText is { } text)
         {
             BarAction W(string title, string glyph, WriteAsk ask) => new(title, glyph, () => StartWriting(ask, target: now.Window, preread: text));
-            return new BarContext($"For the text you selected in {now.AppName}", $"\u201C{Snip(text)}\u201D",
+            return new BarContext($"Selected text in {now.AppName}", null,
             [
-                W("Fix spelling and grammar", "\uE8FB", WriteAsk.Fix),
+                W("Fix", "\uE8FB", WriteAsk.Fix),
                 W("Shorter", "\uE8C5", WriteAsk.Shorter),
-                W("More polite", "\uE76E", WriteAsk.Polite),
                 W("Translate", "\uE8C1", WriteAsk.English),
-                W("Write a reply", "\uE97A", WriteAsk.Reply),
-                new("More…", "\uE712", () => StartWriting(target: now.Window, preread: text)),
+                W("Reply", "\uE97A", WriteAsk.Reply),
             ]);
         }
         if (now.Files is { Count: > 0 } files)
@@ -135,49 +144,46 @@ public partial class App
             var expanded = FileList.Expand(files);
             var offered = ActionCatalog.For(expanded);
             // The handiest few first: compress and PDF ones, then the rest of the tools.
-            var picks = offered.OrderBy(a => a.Id.Contains("compress") ? 0 : a.Id.EndsWith("-pdf") || a.Id == "doc-pdf" ? 1 : a.Group == ActionGroup.Tool ? 2 : 3).Take(3).ToList();
+            var picks = offered.OrderBy(a => a.Id.Contains("compress") ? 0 : a.Id.EndsWith("-pdf") || a.Id == "doc-pdf" ? 1 : a.Group == ActionGroup.Tool ? 2 : 3).Take(2).ToList();
             var chips = new List<BarAction>();
             foreach (var a in picks) chips.Add(new(a.Group == ActionGroup.Format ? $"To {a.Short}" : a.Short, a.Glyph ?? "\uE8B7", () => StartForCat(a, expanded.ToList(), out _)));
             chips.Add(new("Convert…", "\uE895", () => { NativeMethods.GetCursorPos(out var c); ShowWheel(expanded, new Point(c.X, c.Y)); }));
-            var names = string.Join(", ", files.Take(3).Select(Path.GetFileName)) + (files.Count > 3 ? $" and {files.Count - 3} more" : "");
-            return new BarContext(files.Count == 1 ? "For the file you selected" : $"For the {files.Count} files you selected", names, chips);
+            return new BarContext(files.Count == 1 ? $"Selected: {Path.GetFileName(files[0])}" : $"{files.Count} files selected", null, chips);
         }
         if (now.Dialog)
-            return new BarContext("For the message on screen", now.DialogText is { } words ? Snip(words) : null,
+            return new BarContext("A message on screen", null,
             [
-                new("Explain this message", "\uE946", () => InWindow(now, ExplainError)),
-                new($"Ask {CatName} about it", "\uE8BD", () => ShowAskBubble("What does the message on my screen mean, and what should I do?")),
+                new("Explain it", "\uE946", () => InWindow(now, ExplainError)),
             ]);
         if (now.WebPage)
-            return new BarContext($"For the page in {now.AppName}", Snip(now.Title),
+            return new BarContext($"This page in {now.AppName}", null,
             [
-                new("Summarise this page", "\uE8FD", () => InWindow(now, () => ShowAskBubble("Summarise the web page in front of me in a few lines."))),
-                new("Capture the whole page", "\uE7B5", () => { _shotWindow = PageCapture.PageWindow(now.Window); InWindow(now, () => _ = CaptureWholePage()); }),
-                new("Ask about this page", "\uE8BD", () => InWindow(now, () => ShowAskBubble("Look at the page in front of me. "))),
+                new("Summarise", "\uE8FD", () => InWindow(now, () => ShowAskBubble("Summarise the web page in front of me in a few lines."))),
+                new("Capture page", "\uE7B5", () => { _shotWindow = PageCapture.PageWindow(now.Window); InWindow(now, () => _ = CaptureWholePage()); }),
             ]);
         if (_meeting != null)
-            return new BarContext("Meeting notes are on", null, [new("Stop and write the notes", "\uE71A", ToggleNotes)]);
+            return new BarContext("Meeting notes are on", null, [new("Stop notes", "\uE71A", ToggleNotes)]);
         if (_calls?.InCall is { } call)
-            return new BarContext($"You're in a call ({call})", null, [new("Take meeting notes", "\uE70B", ToggleNotes)]);
+            return new BarContext($"In a call ({call})", null, [new("Take notes", "\uE70B", ToggleNotes)]);
         if (ShotStack.Collecting)
-            return new BarContext($"Your screenshots ({ShotStack.Shots.Count})", null,
+            return new BarContext($"{ShotStack.Shots.Count} screenshots collected", null,
             [
-                new("Paste them all", "\uE77F", () => _ = PasteAllShots()),
-                new("Paste as one picture", "\uE7C5", () => _ = PasteShotsAsOne()),
-                new("Clear the pile", "\uE74D", () => { ShotStack.Clear(); _offeredShot = null; _shotTray?.Vanish(); }),
+                new("Paste all", "\uE77F", () => _ = PasteAllShots()),
+                new("As one", "\uE7C5", () => _ = PasteShotsAsOne()),
+                new("Clear", "\uE74D", () => { ShotStack.Clear(); _offeredShot = null; _shotTray?.Vanish(); }),
             ]);
         if (_offeredShot != null)
-            return new BarContext("For the screenshot you just took", null,
+            return new BarContext("You just took a screenshot", null,
             [
-                new("Keep collecting screenshots", "\uE7B5", CollectShots),
+                new("Collect more", "\uE7B5", CollectShots),
             ]);
         // Nothing in particular: the screen tools.
         return new BarContext("Quick tools", null,
         [
-            new("Snip the screen", "\uE7C5", StartSnip),
+            new("Snip", "\uE7C5", StartSnip),
             new("Point and ask", "\uE7C9", () => StartPaw()),
-            new(_recording != null ? "Stop recording" : "Record the screen", "\uE714", StartRecording),
-            new("Pick a colour", "\uE790", StartColourPicker),
+            new(_recording != null ? "Stop recording" : "Record", "\uE714", StartRecording),
+            new("Colour", "\uE790", StartColourPicker),
         ]);
     }
 
@@ -186,7 +192,7 @@ public partial class App
     {
         var list = new List<BarAction>
         {
-            new($"Talk to {CatName}", "\uE720", () => { ShowAskBubble(); if (_bubble != null && !Chat.Busy) _ = Voice.Listen(); }, "voice speak mic say", $"or hold {_settings.ShikiHotkey}"),
+            new($"Talk to {CatName}", "\uE720", TalkFromBar, "voice speak mic say", $"or hold {_settings.ShikiHotkey}"),
             new("Snip the screen", "\uE7C5", StartSnip, "screenshot cut capture crop picture"),
             new("Point and ask", "\uE7C9", () => StartPaw(), "paw explain what is this screen area look"),
             new("What's this error?", "\uE946", () => InWindow(now, ExplainError), "error message explain problem window help"),
