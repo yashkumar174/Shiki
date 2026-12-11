@@ -104,7 +104,7 @@ public sealed class HomePage(DashKit k, DashboardHost host, Action seeAll, Actio
 
         var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, 0, 4) };
         var s = host.Settings;
-        chips.Children.Add(Chip("\uE720", $"Talk: {s.TalkHotkey}", true));
+        chips.Children.Add(Chip("\uE720", $"Shiki key: {s.ShikiHotkey}", true));
         chips.Children.Add(Chip("\uE715", Core.Mail.Gmail.Connected ? "Gmail connected" : "Gmail not connected", Core.Mail.Gmail.Connected));
         var phone = Core.Phone.PhoneLink.Current?.Connected();
         var paired = Core.Phone.PhoneLink.Current?.Phones.FirstOrDefault();

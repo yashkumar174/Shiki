@@ -66,6 +66,11 @@ public sealed class Settings
     /// <summary>Dictation: hold, talk, let go and the words are typed where the cursor is (or tap: until a pause).</summary>
     public string DictateHotkey { get; set; } = "Ctrl+Alt+D";
 
+    /// <summary>The one Shiki key: pressed, the Shiki bar (everything, what fits the screen first); held, talk.</summary>
+    public string ShikiHotkey { get; set; } = "Alt+Space";
+    /// <summary>The older shortcut for each tool (snip, record, ask…). Off for new people: the Shiki key does it all. Null: decided on load.</summary>
+    public bool? ExtraShortcuts { get; set; }
+
     /// <summary>Writing help on the text selected in any app.</summary>
     public string WriteHotkey { get; set; } = "Ctrl+Alt+W";
     /// <summary>Also keep a meeting's sound (as M4A, with recordings). Off: only the notes and transcript stay.</summary>
@@ -146,13 +151,19 @@ public sealed class Settings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+            {
+                var loaded = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                // Someone who's used Shiki before keeps the shortcuts they know.
+                loaded.ExtraShortcuts ??= true;
+                return loaded;
+            }
         }
         catch (Exception ex)
         {
             Log.Error("Could not read settings, using defaults", ex);
         }
-        return new Settings();
+        // New: just the Shiki key.
+        return new Settings { ExtraShortcuts = false };
     }
 
     public void Save()

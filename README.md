@@ -13,6 +13,7 @@
 
 ## What it can do
 
+- **One key for everything: Alt+Space.** Press it and the Shiki bar offers what fits what's on your screen first (selected text: fix, shorten, translate, reply; selected files: compress, to PDF, convert; a web page: summarise or capture it; an error: explain it; a call: take notes), with every other tool a few letters away. Hold it to talk.
 - **Just ask.** Type or say "Hey" plus your cat's name: "email the invoice to Riya", "compress these photos under 2 MB", "remind me at 5 to call the bank", "what's on my screen?". It shows you the plan and waits for your OK. Hold the talk shortcut to speak for as long as you like.
 - **Does things on websites.** "Find the cheapest bus to Goa on the 12th", "fill in the leave form on the HR portal": it works in a browser tab, reads the page and clicks and types by itself, and links every site it used. Anything that sends, books, buys or deletes waits for your yes; it never types passwords or card numbers.
 - **Writing help in any app.** Select text anywhere and press Ctrl+Alt+W: fix spelling and grammar, make it shorter or more polite, translate it, or write a reply. Hinglish stays Hinglish.
@@ -186,6 +187,7 @@ Tell the cat what you want in plain English: *"merge the PDFs I downloaded today
 - **Works on websites with nothing to install** (2.61.0): without Shiki's extension, web tasks run in Shiki's own browser window (your usual Chrome or Edge, with a profile of Shiki's own, driven directly), where a site remembers your sign-in after the first time. With the extension, they run in your usual browser. Both run the same page code (browser-extension/page-jobs.js).
 - **Hold to talk** (2.61.1): hold the talk shortcut (Ctrl+Alt+V) and the cat keeps listening through any pause, sending when you let go; a quick tap still listens until you stop talking.
 - **Updates itself** (2.62.0): new versions come from Shiki's GitHub Releases: downloaded quietly, then a note offers to restart (or it goes in the next time Shiki closes). Settings has a switch.
+- **The Shiki key** (2.63.0): one shortcut, Alt+Space, for everything. Pressed: the Shiki bar, which reads what's on screen (text selected, files selected in Explorer, a message box, a web page, a call, a fresh screenshot) and offers the right actions first, with every tool searchable and anything else going to the cat. Held: talk, sent when let go. Each tool's own shortcut is now optional (Settings, Extra shortcuts): off for new people, kept for anyone who used Shiki before.
 - **Log**: everything the cat was asked, searched, proposed and ran is written in plain words to `%LOCALAPPDATA%\Shiki\cat-log.txt` (*Open the cat's log* in Settings).
 
 ## The cat's moods

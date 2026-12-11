@@ -152,6 +152,9 @@ public sealed class CallWatcher : IDisposable
     /// <summary>An app started a call: its friendly name ("Zoom", "Chrome").</summary>
     public event Action<string>? Started;
 
+    /// <summary>The calling app using the microphone right now ("Zoom"), or null.</summary>
+    public string? InCall => _inCall.Count > 0 ? Friendly(_inCall.First()) : null;
+
     public CallWatcher()
     {
         _timer.Tick += (_, _) => Check();

@@ -58,6 +58,16 @@ public static class TypeText
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 
+    /// <summary>
+    /// A key that means nothing, pressed and let go: with Alt held for a shortcut, the app in front
+    /// no longer takes Alt on its own as "open the menu bar" when it's let go.
+    /// </summary>
+    public static void MaskAlt()
+    {
+        var inputs = new[] { Key(0xE8, 0, 0), Key(0xE8, 0, KEYEVENTF_KEYUP) };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
     /// <summary>Ctrl+C, Ctrl+A or Ctrl+Z: copy the selection, select all in the box, undo.</summary>
     public static void Copy() => Ctrl(0x43);
     public static void SelectAll() => Ctrl(0x41);

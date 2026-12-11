@@ -302,6 +302,7 @@ public partial class App : Application
         }
 
         if (HandleShotVerb(args)) return;
+        if (HandleBarVerb(args)) return;
         switch (args[0])
         {
             case "run" when args.Length >= 3:
@@ -1297,6 +1298,7 @@ public partial class App : Application
                 },
                 OpenFolder),
             [
+                new ShortcutSetting("Shiki key (press: everything; hold: talk)", () => _settings.ShikiHotkey, text => ChangeHotkey(text, () => _settings.ShikiHotkey, v => _settings.ShikiHotkey = v)),
                 new ShortcutSetting("Convert selected files", () => _settings.ConvertHotkey, text => ChangeHotkey(text, () => _settings.ConvertHotkey, v => _settings.ConvertHotkey = v)),
                 new ShortcutSetting("Snip and convert", () => _settings.SnipHotkey, text => ChangeHotkey(text, () => _settings.SnipHotkey, v => _settings.SnipHotkey = v)),
                 new ShortcutSetting("Record the screen", () => _settings.RecordHotkey, text => ChangeHotkey(text, () => _settings.RecordHotkey, v => _settings.RecordHotkey = v)),
@@ -1320,6 +1322,7 @@ public partial class App : Application
                 new SettingSwitch("Quick sends and reminders", "\"WhatsApp Mummy that I'm on my way\", \"email this to me\", \"remind me at 5 to call the bank\": done in a second on this PC, without waiting for Claude. Anything unclear still goes to Claude.", () => _settings.QuickPath, () => { _settings.QuickPath = !_settings.QuickPath; _settings.Save(); }, "sending"),
                 new SettingSwitch("Morning briefing", $"The first \"Hey {CatName}\" of the day (after 4 am), said on its own, tells you today's meetings, the emails that matter and tasks due. Say \"brief me\" or \"good morning\" any time for it.", () => _settings.BriefingOnWake, () => { _settings.BriefingOnWake = !_settings.BriefingOnWake; _settings.Save(); }, "day"),
                 new SettingSwitch("Keep my last 30 voice requests", "As sound files on this PC only (Shiki's data folder, voice-clips), so speech engines can be tested on your own voice. Nothing is uploaded by itself.", () => _settings.KeepVoiceClips, () => { _settings.KeepVoiceClips = !_settings.KeepVoiceClips; VoiceClips.On = _settings.KeepVoiceClips; _settings.Save(); }, "voiceadvanced"),
+                new SettingSwitch("Extra shortcuts", "A shortcut of its own for each tool (snip, record, paw, writing help…), as well as the Shiki key. Off, the Shiki key opens everything.", () => _settings.ExtraShortcuts == true, () => { _settings.ExtraShortcuts = _settings.ExtraShortcuts != true; _settings.Save(); BindHotkeys(quiet: false); }),
                 new SettingSwitch("Update by itself", "New versions come from Shiki's GitHub page: downloaded quietly, then a note offers to restart (or it goes in the next time Shiki closes).", () => _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); if (_settings.AutoUpdate) Updater.Start(); else Updater.Stop(); }),
                 new SettingSwitch("Know my town", "From Windows' location, matched to the nearest town on this PC: only the town's name goes to Claude, so \"the cheapest flight to Goa\" starts from where you are. Or say \"I live in Jamshedpur\".", () => _settings.UseLocation, () => { _settings.UseLocation = !_settings.UseLocation; _settings.Save(); if (_settings.UseLocation) _ = Where.Refresh(); }),
                 new SettingSwitch("Privacy guard", "Card numbers, Aadhaar and PAN numbers, passwords and keys in documents or copied text are hidden on this PC before anything goes to Claude.", () => _settings.PrivacyGuard, () => { _settings.PrivacyGuard = !_settings.PrivacyGuard; Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard; _settings.Save(); }, "privacy"),
@@ -1405,7 +1408,7 @@ public partial class App : Application
     {
         var previous = get();
         // Shortcuts can't share keys.
-        if (text != previous && (text == _settings.SnipHotkey || text == _settings.ColourHotkey || text == _settings.ConvertHotkey || text == _settings.RecordHotkey || text == _settings.AskHotkey || text == _settings.TalkHotkey || text == _settings.PawHotkey || text == _settings.ErrorHotkey || text == _settings.NotesHotkey || text == _settings.DictateHotkey || text == _settings.WriteHotkey)) return false;
+        if (text != previous && (text == _settings.SnipHotkey || text == _settings.ColourHotkey || text == _settings.ConvertHotkey || text == _settings.RecordHotkey || text == _settings.AskHotkey || text == _settings.TalkHotkey || text == _settings.PawHotkey || text == _settings.ErrorHotkey || text == _settings.NotesHotkey || text == _settings.DictateHotkey || text == _settings.WriteHotkey || text == _settings.ShikiHotkey)) return false;
         set(text);
         if (BindHotkeys(quiet: true))
         {
@@ -1481,18 +1484,22 @@ public partial class App : Application
     /// <summary>(Re)binds every shortcut from settings. Unless quiet, says which one another app owns.</summary>
     bool BindHotkeys(bool quiet)
     {
-        bool snip = Bind(ref _snipHotkeyId, _settings.SnipHotkey, StartSnip, quiet);
-        bool colour = Bind(ref _colourHotkeyId, _settings.ColourHotkey, StartColourPicker, quiet);
-        bool convert = Bind(ref _convertHotkeyId, _settings.ConvertHotkey, ConvertSelection, quiet);
-        bool record = Bind(ref _recordHotkeyId, _settings.RecordHotkey, StartRecording, quiet);
-        bool ask = Bind(ref _askHotkeyId, _settings.AskHotkey, () => ShowAskBubble(), quiet);
-        bool talk = Bind(ref _talkHotkeyId, _settings.TalkHotkey, Talk, quiet);
-        bool paw = Bind(ref _pawHotkeyId, _settings.PawHotkey, () => StartPaw(), quiet);
-        bool error = Bind(ref _errorHotkeyId, _settings.ErrorHotkey, ExplainError, quiet);
-        bool notes = Bind(ref _notesHotkeyId, _settings.NotesHotkey, ToggleNotes, quiet);
-        bool dictate = Bind(ref _dictateHotkeyId, _settings.DictateHotkey, Dictate, quiet);
-        bool write = Bind(ref _writeHotkeyId, _settings.WriteHotkey, () => StartWriting(), quiet);
-        return snip && colour && convert && record && ask && talk && paw && error && notes && dictate && write;
+        // The one Shiki key, always; each tool's own shortcut only when "Extra shortcuts" is on.
+        bool shiki = Bind(ref _shikiHotkeyId, _settings.ShikiHotkey, ShikiKey, quiet);
+        bool extra = _settings.ExtraShortcuts == true;
+        string If(string key) => extra ? key : "";
+        bool snip = Bind(ref _snipHotkeyId, If(_settings.SnipHotkey), StartSnip, quiet) || !extra;
+        bool colour = Bind(ref _colourHotkeyId, If(_settings.ColourHotkey), StartColourPicker, quiet) || !extra;
+        bool convert = Bind(ref _convertHotkeyId, If(_settings.ConvertHotkey), ConvertSelection, quiet) || !extra;
+        bool record = Bind(ref _recordHotkeyId, If(_settings.RecordHotkey), StartRecording, quiet) || !extra;
+        bool ask = Bind(ref _askHotkeyId, If(_settings.AskHotkey), () => ShowAskBubble(), quiet) || !extra;
+        bool talk = Bind(ref _talkHotkeyId, If(_settings.TalkHotkey), Talk, quiet) || !extra;
+        bool paw = Bind(ref _pawHotkeyId, If(_settings.PawHotkey), () => StartPaw(), quiet) || !extra;
+        bool error = Bind(ref _errorHotkeyId, If(_settings.ErrorHotkey), ExplainError, quiet) || !extra;
+        bool notes = Bind(ref _notesHotkeyId, If(_settings.NotesHotkey), ToggleNotes, quiet) || !extra;
+        bool dictate = Bind(ref _dictateHotkeyId, If(_settings.DictateHotkey), Dictate, quiet) || !extra;
+        bool write = Bind(ref _writeHotkeyId, If(_settings.WriteHotkey), () => StartWriting(), quiet) || !extra;
+        return shiki && snip && colour && convert && record && ask && talk && paw && error && notes && dictate && write;
     }
 
     bool Bind(ref int id, string text, Action handler, bool quiet)
@@ -1506,6 +1513,7 @@ public partial class App : Application
             id = newId;
             return true;
         }
+        Log.Info($"Shortcut {hotkey} is taken by another app");
         if (!quiet)
             ToastHost.Show(ToastWindow.Message($"{hotkey} is taken",
                 "Another app already uses that shortcut. Pick a different one in Settings."));
@@ -2870,7 +2878,7 @@ public partial class App : Application
     UI.WritingPanel? _writing;
 
     /// <summary>Writing help: reads what's selected in the app in front, then offers what to do with it.</summary>
-    async void StartWriting(Core.Ai.WriteAsk? ask = null, string? demo = null)
+    async void StartWriting(Core.Ai.WriteAsk? ask = null, string? demo = null, IntPtr? target = null, string? preread = null)
     {
         _menu?.CloseAnimated();
         if (_writing != null) { _writing.Activate(); return; }
@@ -2879,11 +2887,12 @@ public partial class App : Application
             ShowDashboard(DashPage.Ask);
             return;
         }
-        var target = demo != null ? IntPtr.Zero : NativeMethods.GetForegroundWindow();
-        var text = demo ?? await Selection.Read(target);
+        var window = demo != null ? IntPtr.Zero : target ?? NativeMethods.GetForegroundWindow();
+        // From the Shiki bar: the selection was read before the bar opened.
+        var text = demo ?? preread ?? (target != null ? null : await Selection.Read(window));
         if (_writing != null) return;
         var palette = (_settings.DashboardDark ?? DashPalette.WindowsIsDark()) ? DashPalette.Night : DashPalette.Light;
-        var panel = _writing = new UI.WritingPanel(palette, CatSprites.Head(Skin), target, text, cost =>
+        var panel = _writing = new UI.WritingPanel(palette, CatSprites.Head(Skin), window, text, cost =>
         {
             _settings.AiSpentUsd += cost;
             _settings.AiRequests++;
