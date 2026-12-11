@@ -206,6 +206,7 @@ public partial class App
             new("Make a QR code", "\uED14", () => ShowQr(""), "qr code link"),
             new(_captions != null ? "Turn off live captions" : "Live captions", "\uED1E", () => { if (_captions != null) StopCaptions(); else StartCaptions(null); }, "captions subtitles translate audio"),
             new("Connect my phone", "\uE8EA", () => ShowPhoneConnect(), "phone iphone android photos transfer pair"),
+            new("Recordings", "\uE714", () => ShowDashboard(DashPage.Recordings), "recordings videos screen recording saved"),
             new("Photos from my phone", "\uE91B", () => ShowDashboard(DashPage.Phone), "phone gallery photos videos"),
             new("Connect my browser", "\uE774", ShowBrowserSetup, "chrome edge extension browser web"),
             new("My tasks", "\uE73A", () => ShowDashboard(DashPage.Tasks), "todo tasks reminders list"),

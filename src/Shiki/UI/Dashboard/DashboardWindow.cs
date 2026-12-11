@@ -79,7 +79,7 @@ public sealed class DashboardHost
     public Action<string>? ShowDetails { get; set; }
 }
 
-public enum DashPage { Home, Ask, Tools, History, Meetings, Tasks, Skills, Cats, Levels, Phone }
+public enum DashPage { Home, Ask, Tools, History, Meetings, Tasks, Skills, Cats, Levels, Phone, Recordings }
 
 /// <summary>
 /// The main window: a folder. Its tab (the cat and Shiki) sits top left and flows down into one
@@ -210,6 +210,9 @@ public sealed class DashboardWindow : Window
 
     /// <summary>The phone sent something: the gallery (and Home's phone tile) show it at once.</summary>
     public void PhoneFilesChanged() => Dispatcher.BeginInvoke(() => { if (_page is DashPage.Phone or DashPage.Home && _showing == null && _viewer == null && _phonePage?.Selecting != true && !_onPlayer && !IsTyping()) RebuildInPlace(); });
+
+    /// <summary>A recording was made or deleted: the Recordings page shows it at once.</summary>
+    public void RecordingsChanged() => Dispatcher.BeginInvoke(() => { if (_page == DashPage.Recordings && _showing == null && _viewer == null && !_onPlayer && !IsTyping()) RebuildInPlace(); });
 
     /// <summary>Back from one photo to the gallery, where it was scrolled to.</summary>
     void CloseViewer()
@@ -697,6 +700,7 @@ public sealed class DashboardWindow : Window
         DashPage.Cats => new CatsPage(_k, _host, RebuildInPlace, () => Show(DashPage.Levels)).Build(),
         DashPage.Levels => new LevelsPage(_k, _host).Build(),
         DashPage.Phone => (_phonePage = new PhonePage(_k, _host)).Build(),
+        DashPage.Recordings => new RecordingsPage(_k, _host).Build(),
         _ => new HomePage(_k, _host, () => Show(DashPage.History), () => { _historySearch = ""; Show(DashPage.History); }, RebuildInPlace,
             SetupCard, () => Show(DashPage.Cats), Show).Build(),
     };
@@ -793,6 +797,7 @@ public sealed class DashboardWindow : Window
         row.Children.Add(PagePill("\uE90F", "Tools", DashPage.Tools, compact));
         row.Children.Add(PagePill("\uE81C", "History", DashPage.History, compact));
         row.Children.Add(PagePill("\uE8EA", "Phone", DashPage.Phone, compact));
+        row.Children.Add(PagePill("\uE714", "Recordings", DashPage.Recordings, compact));
         if (_host.ToggleNotes != null) row.Children.Add(PagePill("\uE8F2", "Meetings", DashPage.Meetings, compact));
         if (_host.Chat != null) row.Children.Add(PagePill("\uE897", $"What {_host.CatName()} can do", DashPage.Skills, compact));
         int due = Todos.All.Count(t => !t.Done && t.Due is { } d && d.Date <= DateTime.Today);

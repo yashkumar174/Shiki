@@ -1470,6 +1470,7 @@ public partial class App : Application
         StartPhoneLink();
         StartBrowserBridge();
         if (_settings.UseLocation && string.IsNullOrWhiteSpace(_settings.HomeCity)) _ = Where.Refresh();
+        KeepChats();
         Updater.Ready += version => Dispatcher.BeginInvoke(() => OfferUpdate(version));
         if (_settings.AutoUpdate) Updater.Start();
         ApplyShotPile();
@@ -2225,6 +2226,25 @@ public partial class App : Application
         return own != null
             ? $"Started in {own.Browser ?? "your browser"}: watch the new tab, or carry on with your own work. The pill at the top right has Stop."
             : "Started in Shiki's own browser window. If a site asks you to sign in, do it there once and it'll remember. The pill at the top right has Stop.";
+    }
+
+    /// <summary>
+    /// Chats are kept on this PC: the last one carries on when Shiki starts, and each is saved a
+    /// moment after it changes (and when Shiki closes).
+    /// </summary>
+    void KeepChats()
+    {
+        var chat = Chat;
+        if (chat.Items.Count == 0 && ChatStore.Latest() is { } last) chat.Restore(last);
+        var later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        later.Tick += (_, _) =>
+        {
+            later.Stop();
+            if (chat.Busy) { later.Start(); return; }
+            if (chat.Items.Count > 0) ChatStore.Save(chat.Snapshot());
+        };
+        chat.Changed += () => { later.Stop(); later.Start(); };
+        Exit += (_, _) => { if (chat.Items.Count > 0) ChatStore.Save(chat.Snapshot()); };
     }
 
     /// <summary>A new version is downloaded: a note with Restart now (otherwise it goes in when Shiki next closes).</summary>
@@ -4024,10 +4044,29 @@ public partial class App : Application
         if (_snip != null || _picker != null) return;
         _menu?.CloseAnimated();
         var session = new RecordingSession(_settings);
-        session.Saved += (file, centre) => ShowWheel([file], centre);
+        session.Saved += (file, centre) => RecordingSaved(file, centre);
         session.Ended += () => { if (_recording == session) _recording = null; };
         _recording = session;
         session.Begin();
+    }
+
+    /// <summary>
+    /// A recording is saved: a small note (Convert, Play, All recordings) instead of opening the
+    /// wheel on it, and a line in the chat. Converting is there when it's wanted.
+    /// </summary>
+    void RecordingSaved(string file, Point centre)
+    {
+        var name = Path.GetFileName(file);
+        long size = 0;
+        try { size = new FileInfo(file).Length; } catch (Exception) { }
+        ToastWindow? toast = null;
+        toast = ToastWindow.Message("Recording saved", $"{name}, {UI.Dashboard.PhonePage.Size(size)}. Want to convert it (GIF, smaller, no sound)?", null,
+            ("Convert…", () => { toast!.CloseAnimated(); ShowWheel([file], centre); }),
+            ("Play", () => { toast!.CloseAnimated(); OpenFile(file); }),
+            ("All recordings", () => { toast!.CloseAnimated(); ShowDashboard(DashPage.Recordings); }));
+        ToastHost.Show(toast);
+        if (_chat != null) Chat.Say(new CatDid("\uE714", $"Saved your screen recording: {name}. It's on the Recordings page."));
+        _dashboard?.RecordingsChanged();
     }
 
     // ---- Colour picker ----

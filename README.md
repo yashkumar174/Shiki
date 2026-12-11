@@ -188,6 +188,7 @@ Tell the cat what you want in plain English: *"merge the PDFs I downloaded today
 - **Hold to talk** (2.61.1): hold the talk shortcut (Ctrl+Alt+V) and the cat keeps listening through any pause, sending when you let go; a quick tap still listens until you stop talking.
 - **Updates itself** (2.62.0): new versions come from Shiki's GitHub Releases: downloaded quietly, then a note offers to restart (or it goes in the next time Shiki closes). Settings has a switch.
 - **The Shiki key** (2.63.0): one shortcut, Alt+Space, for everything. Pressed: the Shiki bar, which reads what's on screen (text selected, files selected in Explorer, a message box, a web page, a call, a fresh screenshot) and offers the right actions first, with every tool searchable and anything else going to the cat. Held: talk, sent when let go. Each tool's own shortcut is now optional (Settings, Extra shortcuts): off for new people, kept for anyone who used Shiki before.
+- **Chats kept, a Recordings page, no surprise wheel** (2.64.0): chats with the cat are saved on this PC; the last one carries on when Shiki starts, + starts a new one and Chats reopens or deletes earlier ones. A Recordings page shows every screen recording with its length and size (play, convert, share, delete). After a recording, a small note offers Convert, Play or All recordings instead of opening the wheel by itself.
 - **Log**: everything the cat was asked, searched, proposed and ran is written in plain words to `%LOCALAPPDATA%\Shiki\cat-log.txt` (*Open the cat's log* in Settings).
 
 ## The cat's moods

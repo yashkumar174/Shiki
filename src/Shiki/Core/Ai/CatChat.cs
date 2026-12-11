@@ -47,6 +47,14 @@ public sealed class CatDid(string glyph, string text) : ChatItem
     public string Text { get; } = text;
 }
 
+/// <summary>A card from a chat opened again later: what it was for and how it went (it can't be pressed now).</summary>
+public sealed class PastCard(string summary, string state, string? outcome) : ChatItem
+{
+    public string Summary { get; } = summary;
+    public string State { get; } = state;
+    public string? Outcome { get; } = outcome;
+}
+
 public sealed class ChatProblem(string text, bool needsKey = false) : ChatItem
 {
     public string Text { get; } = text;
@@ -195,7 +203,78 @@ public sealed class CatChat(CatHands hands)
     CancellationTokenSource? _cancel;
 
     public IReadOnlyList<ChatItem> Items => _items;
+    /// <summary>This chat's name on disk (a new one for each new chat).</summary>
+    public string Id { get; private set; } = NewId();
+    public DateTime Started { get; private set; } = DateTime.Now;
     public bool Busy { get; private set; }
+
+    static string NewId() => DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6];
+
+    /// <summary>The chat as it's kept on this PC: what was said and done, in plain words (pictures left out).</summary>
+    public SavedChat Snapshot()
+    {
+        var items = new List<SavedItem>();
+        foreach (var item in _items)
+            switch (item)
+            {
+                case YouSaid y: items.Add(new SavedItem("you", y.Text, y.Spoken)); break;
+                case CatSaid c: items.Add(new SavedItem("cat", c.Text, Sources: c.Sources.Select(s => new SavedSource(s.Title, s.Url)).ToList())); break;
+                case CatDid d: items.Add(new SavedItem("did", d.Text, Glyph: d.Glyph)); break;
+                case ChatProblem p: items.Add(new SavedItem("problem", p.Text)); break;
+                case TableItem t: items.Add(new SavedItem("table", t.Title, Rows: t.Rows.ToList())); break;
+                case ChoiceItem ch: items.Add(new SavedItem("choice", ch.Question, Options: ch.Options.ToList(), Picked: ch.Picked)); break;
+                case PlanItem plan: items.Add(new SavedItem("card", plan.Summary, State: plan.State.ToString(), Outcome: plan.Outcome)); break;
+                case PastCard past: items.Add(new SavedItem("card", past.Summary, State: past.State, Outcome: past.Outcome)); break;
+            }
+        var first = _items.OfType<YouSaid>().FirstOrDefault()?.Text ?? "Chat";
+        var title = first.Length > 60 ? first[..first[..60].LastIndexOf(' ').ClampAtLeast(30)].TrimEnd(',', '.') + "…" : first;
+        return new SavedChat { Id = Id, Title = title, Started = Started, Updated = DateTime.Now, Cost = Cost, Items = items };
+    }
+
+    /// <summary>Opens a saved chat: its lines on screen, and the conversation (in words) for Claude to carry on from.</summary>
+    public void Restore(SavedChat saved)
+    {
+        Reset();
+        Id = saved.Id;
+        Started = saved.Started;
+        Cost = saved.Cost;
+        foreach (var s in saved.Items)
+        {
+            ChatItem? item = s.Kind switch
+            {
+                "you" => new YouSaid(s.Text ?? "", s.Spoken),
+                "cat" => new CatSaid(s.Text ?? ""),
+                "did" => new CatDid(s.Glyph ?? "\uE73E", s.Text ?? ""),
+                "problem" => new ChatProblem(s.Text ?? ""),
+                "table" => new TableItem(s.Text ?? "Table", s.Rows ?? []),
+                "choice" => new ChoiceItem(s.Text ?? "", s.Options ?? []) { Picked = s.Picked ?? "" },
+                "card" => new PastCard(s.Text ?? "", s.State ?? "", s.Outcome),
+                _ => null,
+            };
+            if (item is CatSaid said && s.Sources != null) foreach (var src in s.Sources) said.Sources.Add((src.Title, src.Url));
+            if (item != null) _items.Add(item);
+        }
+        // What Claude hears of it: the words, turn by turn (cards as a note of what was done).
+        var turns = new List<(bool You, string Text)>();
+        void Turn(bool you, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            if (turns.Count > 0 && turns[^1].You == you) turns[^1] = (you, turns[^1].Text + "\n" + text);
+            else turns.Add((you, text));
+        }
+        foreach (var item in _items)
+            switch (item)
+            {
+                case YouSaid y: Turn(true, y.Text); break;
+                case CatSaid c: Turn(false, c.Text); break;
+                case PastCard p: Turn(false, $"[A card: {p.Summary}. {p.State}{(p.Outcome is { Length: > 0 } o ? ": " + o : "")}]"); break;
+            }
+        while (turns.Count > 0 && !turns[0].You) turns.RemoveAt(0);
+        if (turns.Count > 0 && turns[^1].You) turns.RemoveAt(turns.Count - 1);
+        foreach (var (you, text) in turns.TakeLast(MaxMessages - 4))
+            _messages.Add(you ? new UserMessageParam { Content = text } : new AssistantMessageParam { Content = text });
+        Notify();
+    }
     /// <summary>What this conversation has cost, in US dollars.</summary>
     public double Cost { get; private set; }
     /// <summary>Screen context captured by the shortcut before the bubble took focus; used by the next message.</summary>
@@ -303,6 +382,9 @@ public sealed class CatChat(CatHands hands)
         _localPlan = false;
         Cost = 0;
         Busy = false;
+        // A new chat: its own file from its first line on.
+        Id = NewId();
+        Started = DateTime.Now;
         Notify();
     }
 

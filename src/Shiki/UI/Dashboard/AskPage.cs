@@ -31,6 +31,7 @@ public sealed class ChatCards(DashKit k, CatChat chat, string catName, ImageSour
         CatSaid cat => Cat(cat.Text, cat.Sources),
         CatDid did => Did(did.Glyph, did.Text),
         ChatProblem problem => Problem(problem),
+        PastCard past => Past(past),
         PlanItem plan => Plan(plan),
         ChoiceItem choice => Choice(choice),
         _ => new Border(),
@@ -136,6 +137,21 @@ public sealed class ChatCards(DashKit k, CatChat chat, string catName, ImageSour
         // Wraps rather than running off the edge ("Added to your calendar: Mon 26 Oct, 07:45–08:45: Dentist…").
         row.Children.Add(k.Text(text, compact ? 12.5 : 13, P.Faint, wrap: true));
         return row;
+    }
+
+    /// <summary>A card from a chat opened again: what it was for and how it went.</summary>
+    UIElement Past(PastCard past)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(k.Text(past.Summary, compact ? 13.5 : 14.5, P.Text, FontWeights.SemiBold, wrap: true));
+        var state = past.State switch { "Done" => "Done", "Declined" => "Not done", "Failed" => "Didn't work", "Skipped" => "Skipped", _ => "Wasn't run" };
+        var line = k.Text(past.Outcome is { Length: > 0 } o ? $"{state}: {o}" : state, compact ? 12.5 : 13, P.Muted, wrap: true);
+        line.Margin = new Thickness(0, 4, 0, 0);
+        stack.Children.Add(line);
+        var card = k.Card(stack, new Thickness(16, 12, 16, 12), 14);
+        card.Margin = new Thickness(compact ? 30 : 36, 8, compact ? 0 : 80, 2);
+        card.Opacity = 0.85;
+        return card;
     }
 
     UIElement Problem(ChatProblem problem)
@@ -722,6 +738,12 @@ public sealed class AskView
         _wakeSetup.Margin = new Thickness(0, 0, 10, 0);
         _wakeSetup.ToolTip = "Wake the cat by saying its name, no keys needed";
         tools.Children.Add(_wakeSetup);
+        var chats = k.Button("Chats", ShowChats, DashKit.Pill.Quiet, "\uE81C", 13);
+        chats.Padding = new Thickness(14, 7, 14, 8);
+        chats.Margin = new Thickness(0, 0, 6, 0);
+        chats.ToolTip = "Your earlier chats";
+        _chatsButton = chats;
+        tools.Children.Add(chats);
         tools.Children.Add(k.IconButton("\uE710", () => { _chat.Reset(); FocusBox(); }, "New chat", 14, P.Muted));
         DockPanel.SetDock(tools, Dock.Right);
         head.Children.Add(tools);
@@ -753,6 +775,73 @@ public sealed class AskView
         Root = grid;
         _chat.Changed += Refresh;
         Refresh();
+    }
+
+    FrameworkElement? _chatsButton;
+
+    /// <summary>The earlier chats, newest first: click one to carry on with it, or the bin to delete it.</summary>
+    void ShowChats()
+    {
+        var saved = Core.Ai.ChatStore.List();
+        var list = new StackPanel();
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = _chatsButton,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            VerticalOffset = 6,
+        };
+        if (saved.Count == 0)
+        {
+            var none = _k.Text("No earlier chats yet. Each chat is kept here once it has something in it.", 13.5, P.Muted, wrap: true);
+            none.Margin = new Thickness(6);
+            list.Children.Add(none);
+        }
+        foreach (var (id, title, updated, count) in saved.Take(40))
+        {
+            bool current = id == _chat.Id;
+            var name = _k.Text(title, 14, P.Text, current ? FontWeights.Bold : FontWeights.Medium);
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            var when = _k.Text(updated.Date == DateTime.Today ? $"Today, {updated:HH:mm}" : updated.Date == DateTime.Today.AddDays(-1) ? $"Yesterday, {updated:HH:mm}" : updated.ToString("d MMM, HH:mm"), 12, P.Faint);
+            var text = new StackPanel { Children = { name, when }, VerticalAlignment = VerticalAlignment.Center };
+            var bin = _k.IconButton("\uE74D", () =>
+            {
+                Core.Ai.ChatStore.Delete(id);
+                popup.IsOpen = false;
+                if (current) _chat.Reset();
+                ShowChats();
+            }, "Delete this chat", 11, P.Faint, 28);
+            var row = new DockPanel();
+            DockPanel.SetDock(bin, Dock.Right);
+            row.Children.Add(bin);
+            row.Children.Add(text);
+            var item = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 7, 4, 7), Child = row, Cursor = Cursors.Hand, Background = current ? DashKit.B(P.Hover) : Brushes.Transparent };
+            item.MouseEnter += (_, _) => item.Background = DashKit.B(P.Hover);
+            item.MouseLeave += (_, _) => item.Background = current ? DashKit.B(P.Hover) : Brushes.Transparent;
+            item.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                popup.IsOpen = false;
+                if (current || _chat.Busy) return;
+                if (Core.Ai.ChatStore.Load(id) is { } chat) _chat.Restore(chat);
+                FocusBox();
+            };
+            list.Children.Add(item);
+        }
+        var scroll = new ScrollViewer { Content = list, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        popup.Child = new Border
+        {
+            Width = 340,
+            Background = DashKit.B(P.Card),
+            BorderBrush = DashKit.B(P.Line),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(6),
+            Child = scroll,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Direction = 270, Opacity = P.Dark ? 0.5 : 0.18 },
+        };
+        popup.IsOpen = true;
     }
 
     /// <summary>Stops listening to the chat (the dashboard made a new view, e.g. after a theme change).</summary>

@@ -600,7 +600,7 @@ public sealed class PhonePage(DashKit k, DashboardHost host)
     /// <summary>The gallery's thumbnail of it, if it's been made.</summary>
     internal static BitmapSource? CachedThumb(string path) => Cache.TryGetValue(path, out var hit) ? hit.Image : null;
 
-    static void Thumb(string path, Action<BitmapSource> done)
+    internal static void Thumb(string path, Action<BitmapSource> done)
     {
         DateTime stamp;
         try { stamp = File.GetLastWriteTimeUtc(path); } catch { return; }
