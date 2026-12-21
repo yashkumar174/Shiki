@@ -75,32 +75,65 @@ public sealed class WebTab
 
     public async Task GoTo(string url, CancellationToken ct)
     {
+        var before = await Where(ct);
         await _bridge.Cdp(Id, "Page.navigate", new JsonObject { ["url"] = url }, ct);
-        await Task.Delay(400, ct);
+        await Moved(before, 2000, ct);
         await Settle(ct);
     }
 
     public async Task Back(CancellationToken ct)
     {
+        var before = await Where(ct);
         await Page("back", ct);
-        await Task.Delay(500, ct);
+        await Moved(before, 1500, ct);
         await Settle(ct);
     }
 
-    /// <summary>Waits for the page to finish loading (at most 20 seconds), then a moment for it to draw.</summary>
-    public async Task Settle(CancellationToken ct)
+    /// <summary>The page's address and loading state ("loading", "interactive", "complete"); empty while it's between pages.</summary>
+    async Task<(string Href, string State)> Where(CancellationToken ct)
     {
-        for (int i = 0; i < 40; i++)
+        try
         {
-            try
-            {
-                var state = await Page("ready", ct, seconds: 5);
-                if (state.ValueKind == JsonValueKind.String && state.GetString() == "complete") break;
-            }
-            catch (BrowserException) { }
-            await Task.Delay(500, ct);
+            var where = await Page("where", ct, seconds: 5);
+            if (where.ValueKind == JsonValueKind.Object) return (where.GetProperty("href").GetString() ?? "", where.GetProperty("state").GetString() ?? "");
         }
-        await Task.Delay(500, ct);
+        catch (BrowserException) { }
+        return ("", "");
+    }
+
+    /// <summary>Waits (up to ms) for the tab to start on another page: a new address, or loading. True if it did.</summary>
+    async Task<bool> Moved((string Href, string State) before, int ms, CancellationToken ct)
+    {
+        var clock = global::System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < ms)
+        {
+            await Task.Delay(50, ct);
+            var now = await Where(ct);
+            if (now.Href.Length == 0 || now.State == "loading" || now.Href != before.Href) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Waits for the page to be loaded enough to read (at most 15 seconds), then for it to stop
+    /// changing for a moment: no fixed pauses, so a quick page is read as soon as it's ready.
+    /// </summary>
+    public async Task Settle(CancellationToken ct, int idle = 250, int most = 2500)
+    {
+        for (int i = 0; i < 150; i++)
+        {
+            var now = await Where(ct);
+            if (now.State is "interactive" or "complete") break;
+            await Task.Delay(100, ct);
+        }
+        try { await Page("quiet", ct, 10, idle, most); } catch (BrowserException) { }
+    }
+
+    /// <summary>After a click or a key: a new page loads in full; otherwise just a moment for the page to update.</summary>
+    async Task AfterInput((string Href, string State) before, CancellationToken ct)
+    {
+        if (await Moved(before, 400, ct)) await Settle(ct);
+        else try { await Page("quiet", ct, 10, 150, 900); } catch (BrowserException) { }
     }
 
     /// <summary>The page as Shiki reads it: title, address, and a numbered list of what can be used, with the text around it.</summary>
@@ -130,12 +163,11 @@ public sealed class WebTab
         var at = await Page("locate", ct, 20, number);
         if (at.ValueKind != JsonValueKind.Object) throw new BrowserException($"There's no element {number} any more: read the page again.");
         double x = at.GetProperty("x").GetDouble(), y = at.GetProperty("y").GetDouble();
-        await Task.Delay(120, ct);
+        var before = await Where(ct);
         await Mouse("mouseMoved", x, y, ct);
         await Mouse("mousePressed", x, y, ct);
         await Mouse("mouseReleased", x, y, ct);
-        await Task.Delay(700, ct);
-        await Settle(ct);
+        await AfterInput(before, ct);
     }
 
     Task Mouse(string type, double x, double y, CancellationToken ct) =>
@@ -156,14 +188,14 @@ public sealed class WebTab
         if (said == "gone") throw new BrowserException($"There's no element {number} any more: read the page again.");
         if (said == "sensitive") throw new BrowserException("That box is for a password, a card or a one-time code: Shiki never types those. Ask the person to fill it in themselves (your_turn).");
         await _bridge.Cdp(Id, "Input.insertText", new JsonObject { ["text"] = text }, ct);
-        await Task.Delay(250, ct);
+        await Task.Delay(40, ct);
     }
 
     /// <summary>Picks an option in a list box (by its text or value).</summary>
     public async Task<string> Choose(int number, string option, CancellationToken ct)
     {
         var result = await Page("choose", ct, 20, number, option);
-        await Task.Delay(300, ct);
+        try { await Page("quiet", ct, 10, 100, 600); } catch (BrowserException) { }
         return result.ValueKind == JsonValueKind.String ? result.GetString()! : "done";
     }
 
@@ -180,13 +212,14 @@ public sealed class WebTab
     {
         if (!Keys.TryGetValue(key, out var k)) throw new BrowserException($"Shiki can press Enter, Tab, Escape, Backspace, Delete, the arrows, PageUp/PageDown, Home, End and Space, not \"{key}\".");
         var name = key == "Space" ? " " : key;
+        var before = await Where(ct);
         var down = new JsonObject { ["type"] = "keyDown", ["key"] = name, ["code"] = k.Code, ["windowsVirtualKeyCode"] = k.Vk };
         if (k.Vk == 13) down["text"] = "\r";
         if (k.Vk == 32) down["text"] = " ";
         await _bridge.Cdp(Id, "Input.dispatchKeyEvent", down, ct);
         await _bridge.Cdp(Id, "Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = name, ["code"] = k.Code, ["windowsVirtualKeyCode"] = k.Vk }, ct);
-        await Task.Delay(k.Vk == 13 ? 800 : 200, ct);
-        if (k.Vk == 13) await Settle(ct);
+        if (k.Vk == 13) await AfterInput(before, ct);
+        else await Task.Delay(60, ct);
     }
 
     /// <summary>The buttons of the form the keyboard is in (so Enter would press one of them).</summary>
@@ -199,7 +232,7 @@ public sealed class WebTab
     public async Task Scroll(bool down, int? number, CancellationToken ct)
     {
         await Page("scroll", ct, 20, down, number);
-        await Task.Delay(400, ct);
+        try { await Page("quiet", ct, 10, 120, 700); } catch (BrowserException) { }
     }
 
     /// <summary>The page's words, plain (for reading results, articles, prices), from this character on.</summary>

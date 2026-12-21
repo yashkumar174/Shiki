@@ -171,6 +171,30 @@ const PAGE = {
     return true;
   },
 
+  // Where the page is and whether it's loaded: to tell if a click or a key went to a new page.
+  where: function () {
+    return { href: location.href, state: document.readyState };
+  },
+
+  // Waits until the page stops changing: no changes to it for idleMs (or maxMs at most), and loaded.
+  // Pages that keep animating don't hold it up for longer than maxMs.
+  quiet: function (idleMs, maxMs) {
+    return new Promise((resolve) => {
+      const started = performance.now();
+      let last = performance.now();
+      const watch = new MutationObserver(() => { last = performance.now(); });
+      watch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+      const tick = () => {
+        const now = performance.now();
+        if ((document.readyState !== "loading" && now - last >= idleMs) || now - started >= maxMs) {
+          watch.disconnect();
+          resolve(Math.round(now - started));
+        } else setTimeout(tick, 40);
+      };
+      setTimeout(tick, 40);
+    });
+  },
+
   // The buttons of the form the keyboard is in (so Enter there can be checked like a click).
   formButtons: function () {
     const el = document.activeElement;

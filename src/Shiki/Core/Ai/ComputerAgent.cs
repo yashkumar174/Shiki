@@ -59,6 +59,9 @@ public sealed class ComputerAgent : IAgentStatus
     public string Status { get; private set; } = "Looking at the screen…";
     public int Steps { get; private set; }
     public double Cost { get; private set; }
+    // Results with screenshots in them, and what each shrinks to: only the latest two go to Claude
+    // as pictures (each picture is slow to send and read).
+    readonly List<(int Index, List<ContentBlockParam> Short, bool Done)> _shots = [];
     public bool Stopped => _stop.IsCancellationRequested;
 
     public event Action? Changed;
@@ -113,6 +116,7 @@ public sealed class ComputerAgent : IAgentStatus
         You are Shiki's helper, working on the person's own Windows PC with the mouse and keyboard to do the task they asked for. The screen is {width} x {height} pixels; coordinates are in that space. The person is watching and can press Stop at any time.
 
         How to work
+        - Be quick: do a whole group of actions in one turn (click a box, type, press Enter), and take a screenshot only after the group, not after every click.
         - Start with a screenshot. After each group of actions, take a screenshot and check it worked before going on. If something didn't work, try another way (a different element, a keyboard shortcut, scrolling) rather than repeating the same click.
         - To open a website, use open_website with its full address (Gmail is https://mail.google.com) rather than typing into the address bar. To start an app, use open_app.
         - If the app or site the task needs is already on screen, use it as it is; open something only when it isn't there.
@@ -190,6 +194,14 @@ public sealed class ComputerAgent : IAgentStatus
             {
                 await WaitIfPaused();
                 Set(turn == 0 ? "Looking at the screen…" : "Thinking…");
+                // Older screenshots become a line: only the latest two stay as pictures.
+                for (int o = 0; o < _shots.Count - 2; o++)
+                    if (!_shots[o].Done)
+                    {
+                        _messages[_shots[o].Index] = new UserMessageParam { Content = _shots[o].Short };
+                        _shots[o] = (_shots[o].Index, _shots[o].Short, true);
+                    }
+                var clock = global::System.Diagnostics.Stopwatch.StartNew();
                 // One slow answer mustn't hang the agent: two minutes per step at most.
                 using var step = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 step.CancelAfter(TimeSpan.FromMinutes(2));
@@ -234,6 +246,8 @@ public sealed class ComputerAgent : IAgentStatus
                     return said.Length > 0 ? said : "Done.";
                 }
 
+                clock.Stop();
+                var doing = global::System.Diagnostics.Stopwatch.StartNew();
                 var results = new List<ContentBlockParam>();
                 string? summary = null;
                 bool failed = false;
@@ -299,7 +313,18 @@ public sealed class ComputerAgent : IAgentStatus
                             break;
                     }
                 }
+                doing.Stop();
+                Log.Info($"Agent turn {turn + 1}: thinking {clock.ElapsedMilliseconds} ms ({response.Usage.InputTokens + (response.Usage.CacheReadInputTokens ?? 0) + (response.Usage.CacheCreationInputTokens ?? 0):N0} tokens in, {response.Usage.OutputTokens:N0} out), doing {doing.ElapsedMilliseconds} ms ({uses.Count} actions)");
                 _messages.Add(new UserMessageParam { Content = results });
+                if (uses.Any(u => u.Name is "screenshot" or "zoom"))
+                {
+                    var brief = new List<ContentBlockParam>();
+                    for (int i = 0; i < uses.Count && i < results.Count; i++)
+                        brief.Add(uses[i].Name is "screenshot" or "zoom"
+                            ? new ToolResultBlockParam { ToolUseID = uses[i].ID, ToolsetName = "computer", Content = "(An older screenshot, left out now.)" }
+                            : results[i]);
+                    _shots.Add((_messages.Count - 1, brief, false));
+                }
                 if (summary != null)
                 {
                     AiLog.Write("agent done", summary);

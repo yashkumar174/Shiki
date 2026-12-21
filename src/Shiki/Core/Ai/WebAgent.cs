@@ -42,9 +42,19 @@ public sealed class WebAgent : IAgentStatus
     bool _approved;
     // Tabs the page opened while it worked (a link with target=_blank): it moves to the newest.
     int? _newTab;
+    // What a result that carried a page (or a picture) shrinks to once a newer page has come:
+    // only the newest page goes to Claude in full, so each step stays small and quick.
+    readonly Dictionary<string, string> _short = [];
+    readonly List<(int Index, List<ContentBlockParam> Short, bool Done)> _older = [];
+    const string LeftOut = " (The page it showed then is left out now; the newest page is in the latest result.)";
 
     public string Status { get; private set; } = "Opening the browser…";
     public int Steps { get; private set; }
+    /// <summary>How the time went: turns with Claude, time Claude spent thinking, time spent doing, the whole run.</summary>
+    public int Turns { get; private set; }
+    public TimeSpan Thinking { get; private set; }
+    public TimeSpan Doing { get; private set; }
+    public TimeSpan Total { get; private set; }
     public double Cost { get; private set; }
     public bool Stopped => _stop.IsCancellationRequested;
     public event Action? Changed;
@@ -74,6 +84,7 @@ public sealed class WebAgent : IAgentStatus
         - Start with go_to (a full https:// address) unless the task is about a page already open. Prefer a site's own search or a direct address (a search URL) over clicking through menus.
         - Every action returns the page as it is afterwards, so you rarely need read_page. Numbers change when the page changes: always use the numbers from the latest page.
         - Typing replaces what's in a box. To submit a search, type then press Enter, or click the search button.
+        - Be quick: when the next few steps are clear from the page you have, do them all in one turn (type into every box of a form, pick the options, then press Enter or click), instead of one step per turn. Only the last action of a turn returns the page. When the page already shows the answer, call done straight away.
         - If something doesn't work, try another way (another element, scrolling to find it, a different page) rather than repeating it. Use look when the text isn't enough (a calendar, a map, a picture, a layout).
         - read_text gives a page's plain words (for reading results, prices, details).
         - Keep to the task: don't change settings or do extra things.
@@ -130,18 +141,32 @@ public sealed class WebAgent : IAgentStatus
                 _newTab = e.GetProperty("tabId").GetInt32();
         }
         AiLog.Write("web agent", task);
+        var whole = global::System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            Set("Opening the browser…");
-            _bridge = await _connect(_stop.Token);
-            _bridge.Event += OnEvent;
-            _tab = await WebTab.Open(_bridge, "about:blank", _stop.Token);
+            Set("Getting started…");
+            // The browser opens while Claude thinks about the first step (it needs nothing from the empty tab).
+            async Task Open()
+            {
+                _bridge = await _connect(_stop.Token);
+                _bridge.Event += OnEvent;
+                _tab = await WebTab.Open(_bridge, "about:blank", _stop.Token);
+            }
+            var opening = Open();
             _messages.Add(new UserMessageParam { Content = $"The task: {task}\n\nA new tab is open and empty." });
             for (int turn = 0; turn < MaxTurns; turn++)
             {
                 Set(turn == 0 ? "Getting started…" : "Thinking…");
                 using var step = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 step.CancelAfter(TimeSpan.FromMinutes(2));
+                // Older pages shrink to a line (all but the newest set of results).
+                for (int o = 0; o < _older.Count - 1; o++)
+                    if (!_older[o].Done)
+                    {
+                        _messages[_older[o].Index] = new UserMessageParam { Content = _older[o].Short };
+                        _older[o] = (_older[o].Index, _older[o].Short, true);
+                    }
+                var clock = global::System.Diagnostics.Stopwatch.StartNew();
                 var response = await client.Messages.Create(new MessageCreateParams
                 {
                     Model = Model,
@@ -152,8 +177,12 @@ public sealed class WebAgent : IAgentStatus
                     OutputConfig = new OutputConfig { Effort = Effort.Low },
                     CacheControl = new CacheControlEphemeral(),
                 }, step.Token);
+                clock.Stop();
+                Thinking += clock.Elapsed;
+                Turns++;
                 Cost += (response.Usage.InputTokens * InputPrice + (response.Usage.CacheCreationInputTokens ?? 0) * CacheWritePrice
                     + (response.Usage.CacheReadInputTokens ?? 0) * CacheReadPrice + response.Usage.OutputTokens * OutputPrice) / 1_000_000;
+                long sentIn = response.Usage.InputTokens + (response.Usage.CacheCreationInputTokens ?? 0) + (response.Usage.CacheReadInputTokens ?? 0);
                 if (response.StopReason == "refusal") return "I can't do that one.";
 
                 var echo = new List<ContentBlockParam>();
@@ -177,8 +206,11 @@ public sealed class WebAgent : IAgentStatus
                     return said.Length > 0 ? said : "Done.";
                 }
 
-                var results = new List<ContentBlockParam>();
+                var results = new List<ToolResultBlockParam>();
                 string? summary = null;
+                // The browser has to be there before anything is done in it.
+                await opening;
+                var doing = global::System.Diagnostics.Stopwatch.StartNew();
                 for (int i = 0; i < uses.Count; i++)
                 {
                     var use = uses[i];
@@ -201,7 +233,12 @@ public sealed class WebAgent : IAgentStatus
                         results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = ex.Message });
                     }
                 }
-                _messages.Add(new UserMessageParam { Content = results });
+                doing.Stop();
+                Doing += doing.Elapsed;
+                // The stopwatch: where this turn's time went.
+                Log.Info($"Web agent turn {Turns}: thinking {clock.ElapsedMilliseconds} ms ({sentIn:N0} tokens in, {response.Usage.CacheReadInputTokens ?? 0:N0} of them cached, {response.Usage.OutputTokens:N0} out), doing {doing.ElapsedMilliseconds} ms ({uses.Count} action{(uses.Count == 1 ? "" : "s")})");
+                _messages.Add(new UserMessageParam { Content = results.Select(r => (ContentBlockParam)r).ToList() });
+                _older.Add((_messages.Count - 1, results.Select(r => (ContentBlockParam)(_short.TryGetValue(r.ToolUseID, out var brief) ? new ToolResultBlockParam { ToolUseID = r.ToolUseID, Content = brief, IsError = r.IsError } : r)).ToList(), false));
                 if (summary != null)
                 {
                     AiLog.Write("web agent done", summary);
@@ -223,6 +260,8 @@ public sealed class WebAgent : IAgentStatus
         }
         finally
         {
+            Total = whole.Elapsed;
+            Log.Info($"Web agent took {Total.TotalSeconds:0.0} s: {Turns} turns, thinking {Thinking.TotalSeconds:0.0} s, doing {Doing.TotalSeconds:0.0} s, {Steps} actions, ${Cost:0.000}");
             if (_bridge != null) _bridge.Event -= OnEvent;
             if (_tab != null) await _tab.Release();
         }
@@ -242,7 +281,9 @@ public sealed class WebAgent : IAgentStatus
                 await tab.SwitchTo(fresh, ct);
                 said += " It opened a new tab, so I'm working there now.";
             }
-            return new ToolResultBlockParam { ToolUseID = use.ID, Content = last ? $"{said}\n\n{await tab.Read(ct)}" : said };
+            if (!last) return new ToolResultBlockParam { ToolUseID = use.ID, Content = said };
+            _short[use.ID] = said + LeftOut;
+            return new ToolResultBlockParam { ToolUseID = use.ID, Content = $"{said}\n\n{await tab.Read(ct)}" };
         }
 
         switch (use.Name)
@@ -316,17 +357,20 @@ public sealed class WebAgent : IAgentStatus
                 return await After("Went back.");
             case "read_page":
                 Set("Reading the page…");
+                _short[use.ID] = "(A page read earlier; left out now.)";
                 return new ToolResultBlockParam { ToolUseID = use.ID, Content = await tab.Read(ct) };
             case "read_text":
             {
                 Set("Reading…");
                 int from = input.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Number ? Math.Max(0, f.GetInt32()) : 0;
+                _short[use.ID] = "(The page's words, read earlier; left out now.)";
                 return new ToolResultBlockParam { ToolUseID = use.ID, Content = await tab.Text(from, ct) };
             }
             case "look":
             {
                 Set("Looking at the page…");
                 var jpeg = await tab.Picture(ct);
+                _short[use.ID] = "(A picture of the tab, seen earlier; left out now.)";
                 return new ToolResultBlockParam
                 {
                     ToolUseID = use.ID,

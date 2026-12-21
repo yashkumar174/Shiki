@@ -235,6 +235,10 @@ public partial class App
     {
         switch (args[0])
         {
+            case "speed-test":
+                // Dev aid: the standard web tasks, each timed, to speed-tests\results.csv (label after the verb).
+                _ = RunSpeedTest(args.Length > 1 ? string.Join(" ", args[1..]) : "run");
+                return true;
             case "bar":
                 // Dev aid: the bar for whatever is in front now (as if the key was pressed).
                 EnterBuddyMode();
