@@ -235,6 +235,19 @@ public partial class App
     {
         switch (args[0])
         {
+            case "route-test":
+            {
+                // Dev aid: which phrases take the fast route to the web agent (nothing is run).
+                string[] phrases = ["find the cheapest wireless earbuds under 2000 on flipkart", "go to wikipedia and tell me the population of pune", "go to httpbin.org/forms/post and fill in the form for riya",
+                    "compare the iphone 16 and pixel 10 prices on amazon", "search youtube for lofi music", "open flipkart", "book a bus to goa on redbus", "email the invoice to riya",
+                    "send the photos to mummy on whatsapp", "what's the weather in pune", "order a pizza on zomato", "check my github notifications", "play seedhe maut", "delete my old amazon address", "find the cheapest book in the travel category on books.toscrape.com", "text riya the top story on hacker news", "share the cheapest flipkart earbuds with rahul", "order by price on amazon and tell me the cheapest kettle", "order me a kettle from amazon"];
+                foreach (var p in phrases)
+                {
+                    var w = Core.Voice.WakeMatcher.Normalize(p);
+                    Log.Info($"route-test \"{p}\": {(WebTask(p, w) != null ? "FAST (web agent at once)" : "usual way")}");
+                }
+                return true;
+            }
             case "speed-test":
                 // Dev aid: the standard web tasks, each timed, to speed-tests\results.csv (label after the verb).
                 _ = RunSpeedTest(args.Length > 1 ? string.Join(" ", args[1..]) : "run");

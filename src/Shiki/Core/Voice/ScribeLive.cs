@@ -209,7 +209,7 @@ public sealed class ScribeLive : ILiveStream
         // Give them a moment more; new words cancel this and the next commit decides again.
         _waiting?.Cancel();
         var waiting = _waiting = new CancellationTokenSource();
-        _ = Task.Delay(4000, waiting.Token).ContinueWith(t => { if (!t.IsCanceled) End(); }, TaskScheduler.Default);
+        _ = Task.Delay(2500, waiting.Token).ContinueWith(t => { if (!t.IsCanceled) End(); }, TaskScheduler.Default);
     }
 
     void End()

@@ -202,6 +202,18 @@ public sealed class CatChat(CatHands hands)
     string? _clientKey;
     CancellationTokenSource? _cancel;
 
+    /// <summary>A task that sends, posts, submits, books, buys, pays or deletes: it gets a card before it starts.</summary>
+    public static readonly System.Text.RegularExpressions.Regex RiskyTask = new(
+        @"\b(send|sent|email|e-mail|mail|whatsapp|reply|publish|tweet|upload|submit|reserve|buy|purchase|pay|payment|checkout|transfer|delete|remove|cancel|unsubscribe|sign up|register|accept|invite|rsvp)\b"
+        // Words that are also nouns ("the cheapest book", "sort by order", "a blog post") count only as a verb with what it acts on.
+        + @"|\b(book|order|message|text|post|share|apply)( it| this| that| them| me| us| him| her| a| an| the| my| our| some| for| to| on)\b"
+        + @"|^(please )?(book|order|message|text|post|share|apply)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Risky, leaving out what it's told not to do ("don't submit anything", "without signing in").</summary>
+    public static bool Risky(string task) => RiskyTask.IsMatch(System.Text.RegularExpressions.Regex.Replace(task,
+        @"\b(do not|don't|dont|never|without|no need to|not to|avoid|nor)\b[^.,;:!?\n]*", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
     public IReadOnlyList<ChatItem> Items => _items;
     /// <summary>This chat's name on disk (a new one for each new chat).</summary>
     public string Id { get; private set; } = NewId();
@@ -1152,6 +1164,14 @@ public sealed class CatChat(CatHands hands)
                 var summary = (Str(input, "summary") ?? "").Trim().TrimEnd('.');
                 if (summary.Length == 0) summary = task.Length <= 90 ? task.TrimEnd('.') : task[..task[..90].LastIndexOf(' ')].TrimEnd(',', '.') + "…";
                 bool onWeb = input.TryGetProperty("on_web", out var web) && web.ValueKind == JsonValueKind.True && hands.StartWebAgent != null;
+                // Safe (it only looks, searches, reads or fills in): it starts at once, like being asked
+                // twice. Anything that sends, books, buys or deletes gets the card first.
+                if (!Risky(task) && !Risky(summary))
+                {
+                    var started = onWeb ? hands.StartWebAgent!(task) : hands.StartAgent(task);
+                    AiLog.Write("started at once", summary);
+                    return (null, $"Started straight away (it only looks things up, so no card): {started} Tell the person in a few words that you're on it; the result comes into the chat by itself.");
+                }
                 var browser = onWeb ? hands.WebBrowser?.Invoke() : null;
                 var card = new PlanItem(summary, [])
                 {

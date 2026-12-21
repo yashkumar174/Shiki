@@ -37,6 +37,9 @@ Press means tap and let go; hold means keep it down.
 - [ ] "Open github.com and tell me my repositories": it hands you the sign-in ("your turn"); sign in, Yes; it carries on. Ask again later: no sign-in needed.
 - [ ] "Log in to github with password test1234": it refuses to type the password.
 - [ ] Press Stop on the pill during a task: it stops.
+- [ ] "Find the cheapest wireless earbuds under 2000 on Flipkart": the browser starts **at once** (no card, no wait for the chat) and the answer comes into the chat.
+- [ ] "Book a bus to Goa on redbus" or "order me a kettle from Amazon": a **card** comes first (anything that sends, books, buys or deletes still asks).
+- [ ] Ask something in the chat that needs a site the cat looks at ("use my browser to check the top story on Hacker News"): it starts without a card.
 
 ## 4. Files
 

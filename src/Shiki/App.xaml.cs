@@ -2220,6 +2220,7 @@ public partial class App : Application
             _settings.AiRequests++;
             _settings.Save();
             Chat.Report("\uE774", summary);
+            Chat.NextNote = $"Shiki's browser helper just did this for the person: \"{task}\". It reported: {summary}";
             AiLog.Write("web agent cost", $"${agent.Cost:0.000} over {agent.Steps} steps");
             ToastHost.Show(ToastWindow.Message(agent.Stopped ? "Stopped" : "Done", summary));
         });
@@ -3298,6 +3299,8 @@ public partial class App : Application
             AiLog.Write("quick", string.Join("; ", quick.Select(i => i.ToString())));
             return () => _ = RunQuick(quick, said);
         }
+        // A clear task on a website: straight to the web agent (no waiting for the chat, no card).
+        if (WebTask(said, words) is { } web) return web;
         // Two things in one go ("play Kesariya and turn the volume down"): the chat does both, rather
         // than an instant command doing one part and dropping the rest. "Open Spotify and play…" is one thing.
         var asSaid = WakeMatcher.Normalize(said);
