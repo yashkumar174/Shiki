@@ -150,7 +150,7 @@ public sealed class ComputerAgent : IAgentStatus
 
     const string WithLists = """
         - You get the window in front as a list: its words in quotes, and its controls with numbers ([12] button "Save"). Work with those numbers: click_control, type_into, choose_option, press_keys, scroll_window. It's many times quicker than screenshots and the mouse, so it's the first choice.
-        - Be quick: when the next few steps are clear from the list, do them all in one turn (fill every box, tick, choose, then press the button). The last action of a turn returns the new list; the numbers change with each new list. When the list already shows the task is done or answers the question, call done straight away.
+        - Be quick: when the next few steps are clear from the list, do them all in one turn (fill every box, tick, choose, then press the button). The last action of a turn returns the new list; the numbers change with each new list. A question and the press it's about go in the same turn (ask_person, then click_control): on a no, Shiki cancels the press. When the list already shows the task is done or answers the question, call done straight away.
         - Keyboard shortcuts are quick too: press_keys "ctrl+n", "ctrl+f", "alt+F4". In Excel, type a cell's address in the Name Box and press Enter, then type_into without a number; tab and Return move on.
         - Take a screenshot only when the list isn't enough: an app that draws its own content (a canvas, a game, a drawing), pictures, or when what you need isn't listed. Then use the mouse by coordinates. Never take one just to check something the list already shows.
         - If a control didn't react, try click_control with how "mouse", then another way. Don't repeat the same thing.
@@ -328,7 +328,7 @@ public sealed class ComputerAgent : IAgentStatus
                     {
                         if (failed)
                         {
-                            results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = "Not done: an earlier action in this turn failed." });
+                            results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = "Not done: an earlier action in this turn failed, or the person said no." });
                             continue;
                         }
                         try
@@ -360,7 +360,7 @@ public sealed class ComputerAgent : IAgentStatus
                     {
                         if (failed)
                         {
-                            results.Add(new ToolResultBlockParam { ToolUseID = use.ID, ToolsetName = "computer", IsError = true, Content = "Not executed: an earlier computer action in this turn failed." });
+                            results.Add(new ToolResultBlockParam { ToolUseID = use.ID, ToolsetName = "computer", IsError = true, Content = "Not executed: an earlier action in this turn failed, or the person said no." });
                             continue;
                         }
                         _stop.Token.ThrowIfCancellationRequested();
@@ -385,6 +385,8 @@ public sealed class ComputerAgent : IAgentStatus
                             AiLog.Write("agent asked", question);
                             bool yes = await _ask(new AgentQuestion(question, true));
                             _yes = yes ? Turns : null;
+                            // A no calls off everything that was to follow it in this turn.
+                            if (!yes) failed = true;
                             AiLog.Write("agent answer", yes ? "yes" : "no");
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = yes ? "The person said yes (or that they've done it)." : "The person said no. Don't do it; find another way only if they'd want that, otherwise call done." });
                             break;

@@ -416,25 +416,41 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
         var picked = await Within(() =>
         {
             var e = item.Element;
-            if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var fold)) ((ExpandCollapsePattern)fold).Expand();
-            for (int tries = 0; tries < 8; tries++)
+            var fold = e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var p) ? (ExpandCollapsePattern)p : null;
+            int listed = 0, same = 0;
+            for (int tries = 0; tries < 24; tries++)
             {
-                var options = e.FindAll(TreeScope.Descendants, Is(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>().ToList();
-                var named = options.Select(o => (Element: o, Name: OptionName(o))).ToList();
-                var match = named.FirstOrDefault(o => o.Name.Equals(option, StringComparison.OrdinalIgnoreCase));
-                if (match.Element == null) match = named.FirstOrDefault(o => o.Name.StartsWith(option, StringComparison.OrdinalIgnoreCase));
-                if (match.Element != null && match.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var pick))
+                try
                 {
-                    ((SelectionItemPattern)pick).Select();
-                    if (fold != null) try { ((ExpandCollapsePattern)fold).Collapse(); } catch (InvalidOperationException) { }
-                    return $"Picked \"{match.Name}\".";
+                    // Another window coming up closes an open list: opened again then.
+                    if (fold?.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) fold.Expand();
+                    var named = e.FindAll(TreeScope.Descendants, Is(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
+                        .Select(o => (Element: o, Name: OptionName(o))).ToList();
+                    var match = named.FirstOrDefault(o => o.Name.Equals(option, StringComparison.OrdinalIgnoreCase));
+                    if (match.Element == null) match = named.FirstOrDefault(o => o.Name.StartsWith(option, StringComparison.OrdinalIgnoreCase));
+                    if (match.Element != null && match.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var pick))
+                    {
+                        ((SelectionItemPattern)pick).Select();
+                        if (((SelectionItemPattern)pick).Current.IsSelected)
+                        {
+                            try { fold?.Collapse(); } catch (InvalidOperationException) { }
+                            return $"Picked \"{match.Name}\".";
+                        }
+                    }
+                    // Not there: only sure once the list has stopped filling in.
+                    else if (named.Count > 0 && (same = named.Count == listed ? same + 1 : 0) >= 6)
+                    {
+                        try { fold?.Collapse(); } catch (InvalidOperationException) { }
+                        return $"There's no \"{option}\". The choices: {string.Join(", ", named.Select(o => o.Name).Take(40))}.";
+                    }
+                    listed = named.Count;
                 }
-                if (named.Count > 0) return $"There's no \"{option}\". The choices: {string.Join(", ", named.Select(o => o.Name).Take(40))}.";
+                catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { }
                 Thread.Sleep(60);
             }
-            return "It's open, but its choices aren't listed inside it: pick from the list now shown.";
-        }, 2500, ct);
-        return picked ?? "The app is still busy with it.";
+            return "Its choices aren't listed inside it: press it with click_control, then pick from the list that shows.";
+        }, 4000, ct);
+        return picked is { Length: > 0 } ? picked : "The app is still busy with it: check the list for what it shows now.";
     }
 
     static string OptionName(AutomationElement option)
@@ -465,8 +481,11 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
             if (area == null) return "";
             var scroll = (ScrollPattern)area.GetCurrentPattern(ScrollPattern.Pattern);
             double before = scroll.Current.VerticalScrollPercent;
+            if (down ? before >= 99.9 : before is >= 0 and <= 0.1) return $"Already at the {(down ? "bottom" : "top")}.";
             scroll.ScrollVertical(down ? ScrollAmount.LargeIncrement : ScrollAmount.LargeDecrement);
-            return Math.Abs(scroll.Current.VerticalScrollPercent - before) < 0.01 ? $"Already at the {(down ? "bottom" : "top")}." : "Scrolled.";
+            // A busy app moves a moment later.
+            for (int i = 0; i < 20 && Math.Abs(scroll.Current.VerticalScrollPercent - before) < 0.01; i++) Thread.Sleep(30);
+            return Math.Abs(scroll.Current.VerticalScrollPercent - before) < 0.01 ? "It didn't move." : "Scrolled.";
         }, 1500, ct);
         if (done is { Length: > 0 }) return done;
         await StillInFront(ct);

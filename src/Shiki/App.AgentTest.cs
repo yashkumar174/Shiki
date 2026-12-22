@@ -36,7 +36,11 @@ public partial class App
                 break;
             case "mail" when args.Length > 1:
                 // The agent itself on the practice mail app, by its controls (compare with agent-sandbox, by pictures).
-                await AgentWindowTest(string.Join(" ", args[1..]));
+                await AgentWindowTest(string.Join(" ", args[1..]), yes: true);
+                break;
+            case "mail-no" when args.Length > 1:
+                // The same, with every question answered no: nothing may be sent.
+                await AgentWindowTest(string.Join(" ", args[1..]), yes: false);
                 break;
         }
     }
@@ -107,7 +111,8 @@ public partial class App
             Check("form: ticked", form.News.IsChecked == true);
             await app.Click(N(list, "option \"Large\""), "press", default);
             Check("form: option picked", form.Large.IsChecked == true);
-            Check("form: choice picked", (await app.Choose(N(list, "drop-down \"City\""), "pune", default)).Contains("Pune") && form.City.SelectedItem as string == "Pune", form.City.SelectedItem as string);
+            var picked = await app.Choose(N(list, "drop-down \"City\""), "pune", default);
+            Check("form: choice picked", picked.Contains("Pune") && form.City.SelectedItem as string == "Pune", $"{picked} ({form.City.SelectedItem})");
             Check("form: a choice that isn't there lists the ones that are", (await app.Choose(N(list, "drop-down \"City\""), "Paris", default)).Contains("Mumbai"));
             Check("form: greyed out is said", list.Contains("\"Next\" (greyed out)"), list);
             Check("form: greyed out can't be pressed", (await Fails(() => app.Click(N(list, "button \"Next\""), "press", default))).Contains("greyed out"));
@@ -180,14 +185,14 @@ public partial class App
         Log.Info("apps-test done");
     }
 
-    async Task AgentWindowTest(string task)
+    async Task AgentWindowTest(string task, bool yes)
     {
         if (ClaudeKey.Read() is not { } key) { Log.Info("agent-window: no key"); return; }
         var sandbox = new AgentSandbox();
         var (window, handle) = Practice("Practice mail", sandbox.Root, 1300, 840);
         await Task.Delay(400);
         var agent = new ComputerAgent(sandbox,
-            question => { Log.Info($"agent-window: ASKED \"{question.Question}\" -> yes"); return Task.FromResult(true); },
+            question => { Log.Info($"agent-window: ASKED \"{question.Question}\" -> {(yes ? "yes" : "no")}"); return Task.FromResult(yes); },
             url => "Opened.", app => "Opened.", new AppWindow(null, handle));
         try
         {
