@@ -131,6 +131,41 @@ const PAGE = {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   },
 
+  // Is the page visibly still working (a spinner, a progress bar, "Loading…")?
+  busy: function () {
+    if (document.readyState === "loading") return true;
+    const seen = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.opacity !== "0"; };
+    for (const el of document.querySelectorAll('[aria-busy="true"], [role="progressbar"], progress, [class*="spinner" i], [class*="loading" i], [class*="loader" i], [class*="skeleton" i], [id*="loading" i], [id*="spinner" i]'))
+      if (seen(el)) return true;
+    return /\b(loading|searching|please wait|just a moment|fetching|hang on)\b[^\n]{0,40}(\.\.\.|…)/i.test((document.body && document.body.innerText || "").slice(0, 20000));
+  },
+
+  // Fills a time, date, colour or slider box, where typed text doesn't go in. "" when box n isn't one
+  // of those; "set: …" with what it holds now; "bad: …" with how to write it.
+  setPicker: function (number, text) {
+    const el = document.querySelector('[data-shiki="' + number + '"]');
+    const t = el ? (el.getAttribute("type") || "").toLowerCase() : "";
+    if (!el || el.tagName !== "INPUT" || !["time", "date", "month", "week", "datetime-local", "color", "range"].includes(t)) return "";
+    if (el.disabled || el.readOnly) return "bad: it can't be changed";
+    const two = (n) => String(n).padStart(2, "0");
+    const clock = (s) => {
+      const m = s.match(/(\d{1,2})(?:[:.](\d{2}))?\s*([ap])?\.?m?\.?/i);
+      if (!m) return "";
+      let h = +m[1];
+      if (m[3]) h = (h % 12) + (m[3].toLowerCase() === "p" ? 12 : 0);
+      return h < 24 && +(m[2] || 0) < 60 ? two(h) + ":" + two(m[2] || 0) : "";
+    };
+    let value = text.trim();
+    if (t === "time") value = clock(value);
+    el.focus();
+    // The page's own code (React and the like) watches the real setter.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    const how = { time: "19:30", date: "2026-12-25", month: "2026-12", week: "2026-W52", "datetime-local": "2026-12-25T19:30", color: "#ff8800", range: "a number" }[t];
+    return el.value ? "set: " + el.value : "bad: write it like " + how;
+  },
+
   // Gets box n ready for typing (focus, and select what's in it to replace it). Never a password, card or code box.
   prepare: function (number, replace) {
     const el = document.querySelector('[data-shiki="' + number + '"]');

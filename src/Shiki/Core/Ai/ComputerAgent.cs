@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Anthropic;
@@ -42,10 +43,8 @@ public sealed record AgentQuestion(string Question, bool CanContinue);
 /// </summary>
 public sealed class ComputerAgent : IAgentStatus
 {
-    public const string Model = "claude-sonnet-5-5";
-    public const string ModelName = "Claude Sonnet 5.5";
-    // US dollars per million tokens for Claude Sonnet 5.5.
-    const double InputPrice = 2.0, OutputPrice = 10.0, CacheWritePrice = 2.5, CacheReadPrice = 0.20;
+    /// <summary>What it runs on, for the cards.</summary>
+    public static string ModelName => AgentBrain.Careful.Name;
     const int MaxTurns = 60;
 
     readonly IAgentScreen _screen;
@@ -60,10 +59,11 @@ public sealed class ComputerAgent : IAgentStatus
     /// <summary>A few words on what it's doing now ("Clicking", "Typing an email").</summary>
     public string Status { get; private set; } = "Looking at the screen…";
     public int Steps { get; private set; }
-    public double Cost { get; private set; }
-    public int Turns { get; private set; }
+    public double Cost => _brain?.Cost ?? 0;
+    AgentBrain? _brain;
+    public int Turns => _brain?.Turns ?? 0;
     public int Pictures { get; private set; }
-    public TimeSpan Thinking { get; private set; }
+    public TimeSpan Thinking => _brain?.Thinking ?? default;
     public TimeSpan Doing { get; private set; }
     // Results with a list of controls or a screenshot in them, and what each shrinks to: only the
     // newest list and the latest two pictures go to Claude in full (they're slow to send and read).
@@ -232,8 +232,8 @@ public sealed class ComputerAgent : IAgentStatus
             Description = "Finish: what was done (or why it couldn't be), in one or two plain sentences for the person.",
             InputSchema = new()
             {
-                Properties = new Dictionary<string, JsonElement> { ["summary"] = JsonSerializer.SerializeToElement(new { type = "string" }) },
-                Required = ["summary"],
+                Properties = new Dictionary<string, JsonElement> { ["summary"] = JsonSerializer.SerializeToElement(new { type = "string" }), ["worked"] = JsonSerializer.SerializeToElement(new { type = "boolean", description = "false if the task couldn't be done." }) },
+                Required = ["summary", "worked"],
             },
         },
     ];
@@ -241,7 +241,7 @@ public sealed class ComputerAgent : IAgentStatus
     /// <summary>Does the task; returns what happened, for the chat.</summary>
     public async Task<string> Run(string task, string key)
     {
-        var client = new AnthropicClient { ApiKey = key };
+        var brain = _brain = new AgentBrain(key);
         var (width, height) = _screen.Size;
         AiLog.Write("agent", task);
         var whole = global::System.Diagnostics.Stopwatch.StartNew();
@@ -249,8 +249,10 @@ public sealed class ComputerAgent : IAgentStatus
         {
             // The window in front goes along with the task: no turn spent on looking first.
             var first = _controls != null ? "\n\n" + await _controls.Read(_stop.Token) : "";
-            _messages.Add(new UserMessageParam { Content = $"The task: {task}{first}" });
-            if (first.Length > 0) _older.Add((0, [new TextBlockParam { Text = $"The task: {task}\n\n(The window that was in front then is left out now.)" }], false, true, false));
+            var hint = AgentRoutes.Hint("desktop", task);
+            _messages.Add(new UserMessageParam { Content = $"The task: {task}{hint}{first}" });
+            if (first.Length > 0) _older.Add((0, [new TextBlockParam { Text = $"The task: {task}{hint}\n\n(The window that was in front then is left out now.)" }], false, true, false));
+            bool anyNo = false;
             for (int turn = 0; turn < MaxTurns; turn++)
             {
                 await WaitIfPaused();
@@ -265,80 +267,46 @@ public sealed class ComputerAgent : IAgentStatus
                     _messages[old.Index] = new UserMessageParam { Content = old.Short };
                     _older[o] = old with { Done = true };
                 }
-                var clock = global::System.Diagnostics.Stopwatch.StartNew();
-                // One slow answer mustn't hang the agent: two minutes per step at most.
-                using var step = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-                step.CancelAfter(TimeSpan.FromMinutes(2));
-                var response = await client.Messages.Create(new MessageCreateParams
-                {
-                    Model = Model,
-                    MaxTokens = 8000,
-                    System = new List<TextBlockParam> { new() { Text = System(width, height, _controls != null) } },
-                    Tools = _controls != null ? [.. ListTools, .. Tools] : Tools,
-                    Messages = _messages,
-                    // Low effort: quick steps; screen work is mostly look-and-click, and it checks with a screenshot.
-                    OutputConfig = new OutputConfig { Effort = Effort.Low },
-                    CacheControl = new CacheControlEphemeral(),
-                }, step.Token);
-                Cost += (response.Usage.InputTokens * InputPrice + (response.Usage.CacheCreationInputTokens ?? 0) * CacheWritePrice
-                    + (response.Usage.CacheReadInputTokens ?? 0) * CacheReadPrice + response.Usage.OutputTokens * OutputPrice) / 1_000_000;
-
-                if (response.StopReason == "refusal")
-                {
-                    AiLog.Write("agent refused", task);
-                    return "I can't do that one.";
-                }
-
-                var echo = new List<ContentBlockParam>();
-                var uses = new List<ToolUseBlock>();
-                foreach (var block in response.Content)
-                {
-                    if (block.TryPickText(out var text)) echo.Add(new TextBlockParam { Text = text.Text });
-                    else if (block.TryPickThinking(out var thinking)) echo.Add(new ThinkingBlockParam { Thinking = thinking.Thinking, Signature = thinking.Signature });
-                    else if (block.TryPickRedactedThinking(out var redacted)) echo.Add(new RedactedThinkingBlockParam { Data = redacted.Data });
-                    else if (block.TryPickToolUse(out var use))
-                    {
-                        echo.Add(new ToolUseBlockParam { ID = use.ID, Name = use.Name, Input = use.Input, ToolsetName = use.ToolsetName });
-                        uses.Add(use);
-                    }
-                }
-                _messages.Add(new AssistantMessageParam { Content = echo });
-                if (uses.Count == 0)
-                {
-                    // Finished without calling done: whatever it last said is the summary.
-                    var said = string.Concat(response.Content.Select(b => b.TryPickText(out var t) ? t.Text : "")).Trim();
-                    return said.Length > 0 ? said : "Done.";
-                }
-
-                clock.Stop();
-                Turns++;
-                Thinking += clock.Elapsed;
-                var doing = global::System.Diagnostics.Stopwatch.StartNew();
                 var results = new List<ContentBlockParam>();
                 string? summary = null;
-                bool failed = false;
+                // An action failed (or the person said no): the rest of this turn is called off.
+                bool failed = false, saidNo = false, worked = true;
                 // The window was listed again part-way through this turn: numbers from the list before are no good.
                 bool renumbered = false;
+                // The last action, if it changed the window and its list is still to come.
+                (string ID, string Said)? unlisted = null;
                 var brief = new Dictionary<string, string>();
-                foreach (var use in uses)
+                var doing = TimeSpan.Zero;
+                // Each action is done as it comes, while Claude is still writing the next.
+                var reply = await brain.Ask(System(width, height, _controls != null), _controls != null ? [.. ListTools, .. Tools] : Tools, _messages, async use =>
                 {
-                    var input = JsonSerializer.SerializeToElement(use.Input);
+                    var clock = global::System.Diagnostics.Stopwatch.StartNew();
+                    unlisted = null;
+                    await One(use);
+                    doing += clock.Elapsed;
+                }, _stop.Token);
+
+                async Task One(AgentUse use)
+                {
+                    var input = use.Input;
                     Log.Info($"Agent: {use.Name} {(use.Name is "type" or "type_into" ? "(text)" : input.ToString())}");
                     if (_controls != null && ControlTools.Contains(use.Name))
                     {
                         if (failed)
                         {
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = "Not done: an earlier action in this turn failed, or the person said no." });
-                            continue;
+                            return;
                         }
                         try
                         {
                             if (renumbered && input.TryGetProperty("n", out _)) throw new InvalidOperationException("The window was listed again, so the numbers changed: use the new list.");
                             var said = await Use(_controls, use.Name, input);
-                            // The list comes back once per turn, after its last action.
-                            if (use == uses[^1] || use.Name is "read_window" or "switch_window")
+                            if (WayOf(use.Name, input, said) is { } step) _way.Add(step);
+                            // The list comes back once per turn, after its last action (these two are for the list itself).
+                            if (use.Name is not ("read_window" or "switch_window")) unlisted = (use.ID, said);
+                            else
                             {
-                                if (use.Name is "read_window" or "switch_window") renumbered = true;
+                                renumbered = true;
                                 brief[use.ID] = said + " (The window it showed then is left out now; the newest list is in a later result.)";
                                 said = $"{said}\n\n{(use.Name == "read_window" ? await _controls.Read(_stop.Token) : await _controls.Settled(_stop.Token))}";
                                 // Someone used the PC, and this is a fresh look.
@@ -354,14 +322,14 @@ public sealed class ComputerAgent : IAgentStatus
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = $"Error: {ex.Message}\n\n{await _controls.Read(_stop.Token)}" });
                             renumbered = true;
                         }
-                        continue;
+                        return;
                     }
-                    if (use.ToolsetName == "computer")
+                    if (use.Toolset == "computer")
                     {
                         if (failed)
                         {
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, ToolsetName = "computer", IsError = true, Content = "Not executed: an earlier action in this turn failed, or the person said no." });
-                            continue;
+                            return;
                         }
                         _stop.Token.ThrowIfCancellationRequested();
                         try
@@ -374,7 +342,13 @@ public sealed class ComputerAgent : IAgentStatus
                             Log.Error($"Agent action {use.Name} failed", ex);
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, ToolsetName = "computer", IsError = true, Content = $"Error: {ex.Message}" });
                         }
-                        continue;
+                        return;
+                    }
+                    // After a no, or a step that failed, the rest is off ("done" too: it may claim what never happened).
+                    if (failed)
+                    {
+                        results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = saidNo ? "Not done: the person said no." : "Not done: an earlier action in this turn failed." });
+                        return;
                     }
                     switch (use.Name)
                     {
@@ -386,7 +360,7 @@ public sealed class ComputerAgent : IAgentStatus
                             bool yes = await _ask(new AgentQuestion(question, true));
                             _yes = yes ? Turns : null;
                             // A no calls off everything that was to follow it in this turn.
-                            if (!yes) failed = true;
+                            if (!yes) failed = saidNo = true;
                             AiLog.Write("agent answer", yes ? "yes" : "no");
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = yes ? "The person said yes (or that they've done it)." : "The person said no. Don't do it; find another way only if they'd want that, otherwise call done." });
                             break;
@@ -396,6 +370,7 @@ public sealed class ComputerAgent : IAgentStatus
                             var url = Str(input, "url") ?? "";
                             bool ok = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http";
                             Set(ok ? $"Opening {uri!.Host}…" : "Opening a website…");
+                            if (ok) _way.Add("Open " + AgentRoutes.Address(url));
                             if (ok && _controls != null)
                             {
                                 renumbered = true;
@@ -411,6 +386,7 @@ public sealed class ComputerAgent : IAgentStatus
                         {
                             var name = Str(input, "name") ?? "";
                             Set($"Opening {name}…");
+                            _way.Add($"Open the app{AgentRoutes.Name(name)}");
                             if (_controls != null)
                             {
                                 renumbered = true;
@@ -424,6 +400,7 @@ public sealed class ComputerAgent : IAgentStatus
                         }
                         case "done":
                             summary = Str(input, "summary") ?? "Done.";
+                            worked = !(input.TryGetProperty("worked", out var w) && w.ValueKind == JsonValueKind.False);
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = "OK" });
                             break;
                         default:
@@ -431,9 +408,35 @@ public sealed class ComputerAgent : IAgentStatus
                             break;
                     }
                 }
-                doing.Stop();
-                Doing += doing.Elapsed;
-                Log.Info($"Agent turn {turn + 1}: thinking {clock.ElapsedMilliseconds} ms ({response.Usage.InputTokens + (response.Usage.CacheReadInputTokens ?? 0) + (response.Usage.CacheCreationInputTokens ?? 0):N0} tokens in, {response.Usage.OutputTokens:N0} out), doing {doing.ElapsedMilliseconds} ms ({uses.Count} actions)");
+                if (reply.Refused)
+                {
+                    AiLog.Write("agent refused", task);
+                    return "I can't do that one.";
+                }
+                _messages.Add(new AssistantMessageParam { Content = reply.Echo });
+                // Finished without calling done: whatever it last said is the summary.
+                if (reply.Uses.Count == 0)
+                {
+                    if (AgentBrain.Unsaid(reply.Said, [.. ControlTools, "ask_person", "open_app", "open_website", "done"]) is { Written: true } unsaid)
+                    {
+                        if (unsaid.Summary is { } told) return told;
+                        // An action written as words: nothing was done.
+                        _messages.Add(new UserMessageParam { Content = "That was written as text, so nothing happened. Call the tool itself." });
+                        continue;
+                    }
+                    return reply.Said.Length > 0 ? reply.Said : "Done.";
+                }
+                if (unlisted is { } last && summary == null)
+                {
+                    var listing = global::System.Diagnostics.Stopwatch.StartNew();
+                    brief[last.ID] = last.Said + " (The window it showed then is left out now; the newest list is in a later result.)";
+                    results[^1] = new ToolResultBlockParam { ToolUseID = last.ID, Content = $"{last.Said}\n\n{await _controls!.Settled(_stop.Token)}" };
+                    if (_resume == null) _interrupted = false;
+                    doing += listing.Elapsed;
+                }
+                var uses = reply.Uses;
+                Doing += doing;
+                Log.Info($"Agent turn {turn + 1} ({brain.Now.Model}): thinking {reply.Took.TotalMilliseconds:0} ms ({reply.SentIn:N0} tokens in, {reply.Out:N0} out), doing {doing.TotalMilliseconds:0} ms ({uses.Count} actions)");
                 _messages.Add(new UserMessageParam { Content = results });
                 bool picture = uses.Any(u => u.Name is "screenshot" or "zoom");
                 if (picture || brief.Count > 0)
@@ -445,9 +448,11 @@ public sealed class ComputerAgent : IAgentStatus
                             : brief.TryGetValue(uses[i].ID, out var line) ? new ToolResultBlockParam { ToolUseID = uses[i].ID, Content = line } : results[i]);
                     _older.Add((_messages.Count - 1, small, picture, brief.Count > 0, false));
                 }
+                anyNo |= saidNo;
                 if (summary != null)
                 {
                     AiLog.Write("agent done", summary);
+                    if (!anyNo) AgentRoutes.Learn("desktop", task, _way, Turns, worked);
                     return summary;
                 }
             }
@@ -465,6 +470,23 @@ public sealed class ComputerAgent : IAgentStatus
     }
 
     /// <summary>One action on a control from the list; says what happened.</summary>
+    // The way it went, for next time (never what was typed).
+    readonly List<string> _way = [];
+
+    static string? WayOf(string name, JsonElement input, string said)
+    {
+        string Quoted(string pattern) => AgentRoutes.Name(Regex.Match(said, pattern).Groups[1].Value);
+        return name switch
+        {
+            "click_control" => said.StartsWith("Pressed ") ? $"Press the button{Quoted("^Pressed \"(.+)\"")}" : said.StartsWith("Selected ") ? "Select the item in the list" : "Click a control",
+            "type_into" => $"Type into the box{Quoted("^\"(.+)\" now has it")}",
+            "choose_option" => "Pick an option from a list",
+            // Shortcuts and named keys only: a single letter could be part of something typed.
+            "press_keys" => Regex.IsMatch(Str(input, "keys") ?? "", @"^((ctrl|alt|shift|win)\+)+\w{1,9}$|^\w{3,9}$", RegexOptions.IgnoreCase) ? $"Press {Str(input, "keys")}" : null,
+            _ => null,
+        };
+    }
+
     async Task<string> Use(IAgentControls controls, string name, JsonElement input)
     {
         await WaitIfPaused();

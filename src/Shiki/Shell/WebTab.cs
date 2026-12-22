@@ -149,6 +149,32 @@ public sealed class WebTab
         return $"Page: {title}\nAddress: {url}\nScrolled: {at}\n\n{body}{(cut ? "\n(…the page goes on: read_text or scroll for more.)" : "")}";
     }
 
+    /// <summary>
+    /// Waits for a page that's still working (a search, a spinner): until the words show, or it's
+    /// done and calm. A page that isn't working on anything is given a moment, not the whole time.
+    /// False when nothing came of it.
+    /// </summary>
+    public async Task<bool> WaitFor(string? words, CancellationToken ct, int most = 12000)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string? first = null, last = null;
+        long since = 0;
+        while (clock.ElapsedMilliseconds < most)
+        {
+            var now = await Read(ct);
+            first ??= now;
+            if (now != last) (last, since) = (now, clock.ElapsedMilliseconds);
+            if (words is { Length: > 0 } && now.Contains(words, StringComparison.OrdinalIgnoreCase)) return true;
+            bool busy = false;
+            try { busy = (await Page("busy", ct, 10)).ValueKind == JsonValueKind.True; } catch (BrowserException) { }
+            long calm = clock.ElapsedMilliseconds - since;
+            if (!busy && now != first && calm >= 300) return words is not { Length: > 0 };
+            if (!busy && calm >= 1500) return false;
+            await Task.Delay(150, ct);
+        }
+        return false;
+    }
+
     /// <summary>What an element is (for the safety check before clicking it).</summary>
     public async Task<(string Kind, string Label, bool Sensitive, string FormButtons)?> Describe(int number, CancellationToken ct)
     {
@@ -187,7 +213,15 @@ public sealed class WebTab
         var said = ready.ValueKind == JsonValueKind.String ? ready.GetString() : "gone";
         if (said == "gone") throw new BrowserException($"There's no element {number} any more: read the page again.");
         if (said == "sensitive") throw new BrowserException("That box is for a password, a card or a one-time code: Shiki never types those. Ask the person to fill it in themselves (your_turn).");
+        // Time and date boxes don't take typed text: their value is set (an older extension doesn't know how, and types).
+        string picker = "";
+        try { picker = (await Page("setPicker", ct, 10, number, text)) is { ValueKind: JsonValueKind.String } p ? p.GetString()! : ""; } catch (BrowserException) { }
+        if (picker.StartsWith("bad:")) throw new BrowserException($"This box didn't take that; {picker[5..]}.");
+        if (picker.Length > 0) return;
         await _bridge.Cdp(Id, "Input.insertText", new JsonObject { ["text"] = text }, ct);
+        // Calendars and search-as-you-type boxes listen for keys, and forget text that came without one: a lone Shift tells them.
+        foreach (var kind in new[] { "rawKeyDown", "keyUp" })
+            await _bridge.Cdp(Id, "Input.dispatchKeyEvent", new JsonObject { ["type"] = kind, ["key"] = "Shift", ["code"] = "ShiftLeft", ["windowsVirtualKeyCode"] = 16 }, ct);
         await Task.Delay(40, ct);
     }
 

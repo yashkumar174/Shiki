@@ -49,6 +49,12 @@ Press means tap and let go; hold means keep it down.
 - [ ] "In Settings, tell me my Windows version": it opens Settings and reads it.
 - [ ] With a file selected in File Explorer: "delete this file on screen": it **asks** first. Say No: the file stays.
 - [ ] Click somewhere during a task: it pauses; Continue picks up again.
+- [ ] Before a release: `Shiki.exe --agent-test routes` ("0 failed"; free), then, with a little Claude credit, `--agent-test mail <task>`, `mail-no <task>` (nothing may be sent), `form`, `pictures <task>`, `web <label>` and `web hard-<label>`. Read the answers, not only the times.
+
+### Remembering how tasks were done
+
+- [ ] Ask the same kind of web question twice ("cheapest travel book on books.toscrape.com", then "cheapest mystery book…"): the second answer is about the second question, and at least as quick.
+- [ ] Settings → "Remember how tasks were done" off: `agent-routes.json` in Shiki's data folder is gone.
 
 ## 4. Files
 

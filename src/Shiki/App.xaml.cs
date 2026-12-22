@@ -1236,6 +1236,7 @@ public partial class App : Application
         Speech.Language = _settings.SpeechLanguage;
         RefreshKeyTerms();
         Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard;
+        Core.Ai.AgentRoutes.On = _settings.RememberRoutes;
         if (_settings.SearchInsideFiles) StartIndex();
         // Read the Start menu now, so "open Spotify" is instant later.
         System.Threading.Tasks.Task.Run(Apps.All);
@@ -1332,6 +1333,7 @@ public partial class App : Application
                 new SettingSwitch("Extra shortcuts", "A shortcut of its own for each tool (snip, record, paw, writing help…), as well as the Shiki key. Off, the Shiki key opens everything.", () => _settings.ExtraShortcuts == true, () => { _settings.ExtraShortcuts = _settings.ExtraShortcuts != true; _settings.Save(); BindHotkeys(quiet: false); }),
                 new SettingSwitch("Update by itself", "New versions come from Shiki's GitHub page: downloaded quietly, then a note offers to restart (or it goes in the next time Shiki closes).", () => _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); if (_settings.AutoUpdate) Updater.Start(); else Updater.Stop(); }),
                 new SettingSwitch("Know my town", "From Windows' location, matched to the nearest town on this PC: only the town's name goes to Claude, so \"the cheapest flight to Goa\" starts from where you are. Or say \"I live in Jamshedpur\".", () => _settings.UseLocation, () => { _settings.UseLocation = !_settings.UseLocation; _settings.Save(); if (_settings.UseLocation) _ = Where.Refresh(); }),
+                new SettingSwitch("Remember how tasks were done", "When a website or app task goes well, the way there (the words of your request, the sites and apps, and button names, never what was typed) is kept on this PC, so the next one like it is quicker. Switching this off forgets them all.", () => _settings.RememberRoutes, () => { _settings.RememberRoutes = !_settings.RememberRoutes; Core.Ai.AgentRoutes.On = _settings.RememberRoutes; if (!_settings.RememberRoutes) Core.Ai.AgentRoutes.Forget(); _settings.Save(); }, "privacy"),
                 new SettingSwitch("Privacy guard", "Card numbers, Aadhaar and PAN numbers, passwords and keys in documents or copied text are hidden on this PC before anything goes to Claude.", () => _settings.PrivacyGuard, () => { _settings.PrivacyGuard = !_settings.PrivacyGuard; Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard; _settings.Save(); }, "privacy"),
                 new SettingSwitch("Suggest what to do with downloads", "A HEIC photo, a huge video, an archive: one tap to fix it. Worked out on this PC.", () => _settings.SuggestDownloads, () => { _settings.SuggestDownloads = !_settings.SuggestDownloads; _settings.Save(); }, "files"),
                 new SettingSwitch($"{CatName} says a word now and then", "Welcome back, what a job saved, your tasks for today. Never over full-screen apps.", () => _settings.Quips, () => { _settings.Quips = !_settings.Quips; _settings.Save(); }, "cat"),

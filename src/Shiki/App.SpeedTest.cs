@@ -27,9 +27,21 @@ public partial class App
         ("quotes", "Go to https://quotes.toscrape.com, go to page 2 and tell me who said the first quote there."),
     ];
 
+    /// <summary>A second, harder set (several pages, waiting, drop-downs and sliders), to check answers and not only time.</summary>
+    static readonly (string Name, string Task)[] HardTasks =
+    [
+        ("mystery", "On https://books.toscrape.com, find the cheapest book in the Mystery category, looking at all of its pages, and tell me its title and price."),
+        ("loading", "Go to https://the-internet.herokuapp.com/dynamic_loading/2, press Start, and tell me the text that appears when it has finished loading."),
+        ("web-form", "Go to https://www.selenium.dev/selenium/web/web-form.html and fill in: text input Riya, textarea \"ring twice\", the drop-down (select) to Two, the date 12/25/2026, and the example range to 8. Then submit it."),
+        ("release", "What is the version number of the latest release of microsoft/PowerToys on GitHub?"),
+        ("film", "According to Wikipedia, who directed the film Lagaan, and how long is it in minutes?"),
+        ("author", "On https://quotes.toscrape.com, open Albert Einstein's author page (the about link) and tell me when and where he was born."),
+    ];
+
     bool _speedTesting;
 
-    async Task RunSpeedTest(string label)
+    /// <param name="alone">Run on its own beside a running Shiki: its settings file is left alone.</param>
+    async Task RunSpeedTest(string label, bool alone = false)
     {
         if (_speedTesting || ClaudeKey.Read() is not { } key) { Log.Info("speed-test: already running, or no Claude key"); return; }
         _speedTesting = true;
@@ -40,10 +52,13 @@ public partial class App
         var rows = new List<(string Name, WebAgent Agent)>();
         try
         {
-            foreach (var (name, task) in SpeedTasks)
+            foreach (var (name, task) in label.Contains("hard") ? HardTasks : SpeedTasks)
             {
-                // Asked to send or submit, the test says no: it measures the work up to there.
-                var agent = new WebAgent(async ct => BrowserBridge.Current is { Connected: true } own ? own : await ShikiBrowser.Start(ct), _ => Task.FromResult(false));
+                // Asked to send or submit, the test says no: it measures the work up to there. With "yes" in the label only
+                // the practice forms are done, all the way.
+                bool yes = label.Contains("yes");
+                if (yes && name is not ("form" or "web-form")) continue;
+                var agent = new WebAgent(async ct => BrowserBridge.Current is { Connected: true } own ? own : await ShikiBrowser.Start(ct), question => { Log.Info($"speed-test: ASKED \"{question.Question}\" -> {(yes ? "yes" : "no")}"); return Task.FromResult(yes); });
                 string answer;
                 try { answer = await agent.Run(task, key); }
                 catch (Exception ex) { answer = "failed: " + ex.Message; }
@@ -53,13 +68,13 @@ public partial class App
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Csv(label), name,
                     agent.Total.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture), agent.Turns,
                     agent.Thinking.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture), agent.Doing.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture),
-                    agent.Steps, agent.Cost.ToString("0.000", CultureInfo.InvariantCulture), Csv(answer.Length > 160 ? answer[..160] : answer)) + "\n");
-                Log.Info($"speed-test {label} {name}: {agent.Total.TotalSeconds:0.0} s, {agent.Turns} turns, thinking {agent.Thinking.TotalSeconds:0.0} s, doing {agent.Doing.TotalSeconds:0.0} s");
-                _settings.AiSpentUsd += agent.Cost;
+                    agent.Steps, agent.Cost.ToString("0.0000", CultureInfo.InvariantCulture), Csv(answer.Length > 160 ? answer[..160] : answer)) + "\n");
+                Log.Info($"speed-test {label} {name}: {agent.Total.TotalSeconds:0.0} s, {agent.Turns} turns, thinking {agent.Thinking.TotalSeconds:0.0} s, doing {agent.Doing.TotalSeconds:0.0} s, ${agent.Cost:0.0000} | {answer.Replace("\n", " / ")}");
+                if (!alone) _settings.AiSpentUsd += agent.Cost;
             }
             var total = rows.Sum(r => r.Agent.Total.TotalSeconds);
             Log.Info($"speed-test {label} done: {total:0.0} s for {rows.Count} tasks ({total / Math.Max(1, rows.Count):0.0} s each), {rows.Sum(r => r.Agent.Turns)} turns, ${rows.Sum(r => r.Agent.Cost):0.000}");
-            _settings.Save();
+            if (!alone) _settings.Save();
         }
         finally { _speedTesting = false; }
     }

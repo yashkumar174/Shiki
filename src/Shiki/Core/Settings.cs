@@ -104,6 +104,9 @@ public sealed class Settings
     /// <summary>After a screenshot, offer to keep collecting them into a pile that pastes all at once.</summary>
     public bool CollectScreenshots { get; set; } = true;
 
+    /// <summary>How website and app tasks were done is remembered (on this PC), so the next one like it is quicker.</summary>
+    public bool RememberRoutes { get; set; } = true;
+
     /// <summary>The cat knows the town the PC is in (from Windows' location), for travel, weather and "near me".</summary>
     public bool UseLocation { get; set; } = true;
 

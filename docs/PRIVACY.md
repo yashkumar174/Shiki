@@ -53,10 +53,14 @@ Shiki's extension for Chrome, Edge and other Chromium browsers lets the Shiki ap
 
 - The extension connects only to the Shiki app on the same computer (127.0.0.1). It has no server and sends nothing anywhere else. The Shiki app accepts connections only from Shiki's own extension.
 - It does nothing on its own. Only while Shiki is doing a task you asked for does it open a tab (or use the one you point it to) and, through the browser's debugger, read that page's text, click, type and scroll there. The browser shows "Shiki started debugging this browser" while it does; when the task ends, it lets go.
-- To work out the next step, the Shiki app sends the page's text (and, when needed, a picture of the tab) to Anthropic's Claude with your own key, as described above. Nothing is stored after the task, beyond a line in the cat's log on your PC saying what was done.
+- To work out the next step, the Shiki app sends the page's text (and, when needed, a picture of the tab) to Anthropic's Claude with your own key, as described above. After the task, two things stay, both only on your PC: a line in the cat's log saying what was done, and, when it went well, a short note of the way there (see "How tasks were done" below).
 - It never types passwords, one-time codes, card or bank details or ID numbers: when a page needs those, Shiki asks you to type them yourself. Anything that sends, submits, books, buys or deletes waits for your yes.
 - It doesn't read your history, bookmarks, cookies or saved passwords, and doesn't track the sites you visit.
 - You can remove the extension at any time from your browser's extensions page.
+
+## How tasks were done
+
+When a website or app task goes well, Shiki keeps a short note on your PC so the next one like it is quicker: the main words of what you asked, the addresses of the sites opened (with search words, long numbers and email addresses in them left out), the apps opened, and the short names of buttons and boxes used. It never keeps what was typed or what the pages said. When you ask for something similar, the steps go to Claude along with your request, as a hint. The notes are in `%LOCALAPPDATA%\Shiki\agent-routes.json`, are dropped after 90 days without use, and are all deleted when you switch off "Remember how tasks were done" in Settings.
 
 ## Location
 
