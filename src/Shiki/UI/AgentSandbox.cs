@@ -26,6 +26,8 @@ public sealed class AgentSandbox : IAgentScreen
     (int X, int Y) _cursor = (W / 2, H / 2);
 
     public bool Sent { get; private set; }
+    /// <summary>The mail app itself, to put in a real window.</summary>
+    public FrameworkElement Root => _root;
 
     /// <summary>Where a button is, in screenshot pixels (for the self-test).</summary>
     public (int X, int Y) Where(string label)

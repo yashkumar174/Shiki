@@ -107,6 +107,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        if (args.Length >= 2 && args[0] == "--agent-test")
+        {
+            // Dev aid: the desktop agent's tests, on their own beside a running Shiki (results go to the log).
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Dispatcher.BeginInvoke(async () => { await RunAgentTest(args[1..]); Shutdown(); });
+            return;
+        }
         if (args.Length is 3 or 4 && args[0] == "--form-test")
         {
             // Dev aid: auto-crop and produce a form photo; crop and result go to the log.
@@ -2139,7 +2146,8 @@ public partial class App : Application
         // Out of the way, so the screen is the person's apps and not the dashboard.
         if (_dashboard is { IsVisible: true } dashboard) dashboard.WindowState = WindowState.Minimized;
         AgentPill? pill = null;
-        var agent = _agent = new ComputerAgent(new RealScreen(), question => pill!.Ask(question), url => OpenWebsite(new Uri(url)), Apps.Open);
+        var screen = new RealScreen();
+        var agent = _agent = new ComputerAgent(screen, question => pill!.Ask(question), url => OpenWebsite(new Uri(url)), Apps.Open, new AppWindow(screen));
         pill = new AgentPill(agent, task);
         pill.StopPressed += () =>
         {

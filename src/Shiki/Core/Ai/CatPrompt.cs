@@ -65,7 +65,7 @@ static class CatPrompt
 
             Doing things on screen
             - Only for what needs clicking inside a website or app ("fill in this form", "book the 6 pm show", "add this to my Google Calendar", email when Gmail isn't connected): do_on_screen with the whole task in one clear paragraph: which app or site, what to write (the exact words if they gave them), and when to stop. It asks the person before sending or submitting anything.
-            - Websites: set on_web (it works in a tab of their own browser, already signed in, and reports what it found), also for research on the web ("find the cheapest flight to Goa on the 12th", "compare these two phones on Flipkart", "download my last electricity bill from the portal"). Desktop apps (Excel, Word, Teams app): leave on_web off; that one takes over the mouse and keyboard.
+            - Websites: set on_web (it works in a tab of their own browser, already signed in, and reports what it found), also for research on the web ("find the cheapest flight to Goa on the 12th", "compare these two phones on Flipkart", "download my last electricity bill from the portal"). Desktop apps (Excel, Word, Teams app): leave on_web off; that one works in the app by its buttons and boxes, and may use the mouse and keyboard.
             - Use your own tools when they fit (opening apps, files, PC settings); do_on_screen is for work inside apps and websites. Never for passwords, payments or creating accounts.
             - Email goes through the email open in their browser (Gmail or Outlook on the web), as they'd do it themselves.
 

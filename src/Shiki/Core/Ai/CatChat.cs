@@ -1177,7 +1177,7 @@ public sealed class CatChat(CatHands hands)
                 {
                     Detail = onWeb
                         ? browser != null ? $"{hands.CatName()} does it in a new tab of {browser}, signed in as you. Your mouse stays yours." : $"{hands.CatName()} does it in its own browser window (sign in to a site there once and it remembers). Your mouse stays yours."
-                        : $"{hands.CatName()} uses your mouse and keyboard for this.",
+                        : $"{hands.CatName()} works in the app for you, with your mouse and keyboard when it needs them.",
                     More = task,
                     Fine = onWeb
                         ? $"Asks before sending, booking, buying or deleting anything; you sign in and pay yourself. Uses {ComputerAgent.ModelName}, a few cents a task."

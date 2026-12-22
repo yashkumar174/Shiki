@@ -41,6 +41,15 @@ Press means tap and let go; hold means keep it down.
 - [ ] "Book a bus to Goa on redbus" or "order me a kettle from Amazon": a **card** comes first (anything that sends, books, buys or deletes still asks).
 - [ ] Ask something in the chat that needs a site the cat looks at ("use my browser to check the top story on Hacker News"): it starts without a card.
 
+### In desktop apps
+
+- [ ] Before a release: `Shiki.exe --agent-test controls` and `--agent-test apps` (no mouse or keyboard used; results in log.txt, "0 failed").
+- [ ] "In Calculator, work out 48 times 17": the buttons press themselves, the mouse stays still, the answer is in the chat.
+- [ ] "In Notepad, write a shopping list with milk, eggs and bread": it types into Notepad and doesn't replace what was there.
+- [ ] "In Settings, tell me my Windows version": it opens Settings and reads it.
+- [ ] With a file selected in File Explorer: "delete this file on screen": it **asks** first. Say No: the file stays.
+- [ ] Click somewhere during a task: it pauses; Continue picks up again.
+
 ## 4. Files
 
 - [ ] Shift + drag a photo: the wheel; drop on PNG/JPG/PDF.

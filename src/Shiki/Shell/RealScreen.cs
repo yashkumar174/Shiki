@@ -29,7 +29,7 @@ public sealed class RealScreen : IAgentScreen
 
     public (int Width, int Height) Size { get; }
 
-    (int X, int Y) ToScreen(int x, int y) =>
+    internal (int X, int Y) ToScreen(int x, int y) =>
         (_bounds.Left + (int)Math.Round(Math.Clamp(x, 0, Size.Width - 1) / _scale), _bounds.Top + (int)Math.Round(Math.Clamp(y, 0, Size.Height - 1) / _scale));
 
     public byte[] Screenshot() => Capture(_bounds, Size.Width, Size.Height, cursor: true);
@@ -102,6 +102,13 @@ public sealed class RealScreen : IAgentScreen
                 if (i + 1 < count) Thread.Sleep(60);
             }
         });
+    }
+
+    /// <summary>A click at a real screen position (any monitor), for a control that was found by name.</summary>
+    internal void ClickAt(int x, int y, string button, int count)
+    {
+        SetCursorPos(x, y);
+        Click(button, count, null, null);
     }
 
     public void Drag((int X, int Y) from, (int X, int Y) to, string? modifiers)
