@@ -12,7 +12,7 @@ using Shiki.UI;
 namespace Shiki;
 
 /// <summary>
-/// Hands-free (Ctrl+Alt+H): the cat leaves its place, drops down at the top of the screen and keeps
+/// Hands-free (Ctrl+Alt+H, or three clicks on the cat): it leaves its place, swings down at the top of the screen and keeps
 /// listening, one request after another, until the shortcut again, Esc twice, its stop button or
 /// "stop listening". Five quiet minutes end it too.
 /// </summary>
@@ -28,9 +28,9 @@ public partial class App
     AskBubble? _openedForCard;
     DateTime _cardDoneAt;
 
-    // Something plays through the speakers: only the cat's name gets its attention, so a video can't give it orders.
+    // Something plays through the speakers: it only listens when the talk key is pressed, so a video can't give it orders.
     PcSound? _pcSound;
-    bool HandsFreeByName => _handsFree != null && _pcSound?.Playing == true;
+    bool SomethingPlays => _handsFree != null && _pcSound?.Playing == true;
 
     static readonly TimeSpan QuietEnough = TimeSpan.FromMinutes(5);
 
@@ -72,7 +72,7 @@ public partial class App
         Chat.Changed += HandsFreeShows;
         _heardAt = DateTime.Now;
         _pcSound = new PcSound();
-        ApplyWake();
+        Speech.Whisper.KeepLoaded = true;
         _handsFreeWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _handsFreeWatch.Tick += (_, _) => KeepListening();
         _handsFreeWatch.Start();
@@ -99,7 +99,7 @@ public partial class App
         voice.Cancel();
         _pcSound?.Dispose();
         _pcSound = null;
-        ApplyWake();
+        Speech.Whisper.KeepLoaded = false;
         _mouth?.Stop();
         // Whatever it was doing stops with it, like taking your hands off the keyboard.
         _agentPill?.Stop();
@@ -137,7 +137,7 @@ public partial class App
         HandsFreeShows();
         if (playing)
         {
-            // Asked for by name, or with the talk key held, it still listens to the end.
+            // Asked for with the talk key, it still listens to the end.
             if (voice.Active && voice.FollowingUp && !voice.Held && voice.State is VoiceState.Waiting or VoiceState.Hearing) voice.Cancel();
             return;
         }
@@ -152,7 +152,7 @@ public partial class App
         if (_handsFree is not { } cat) return;
         var voice = Voice;
         var (mood, words) = HandsFreeSign(voice.State, voice.Partial, voice.ReadyProgress, Chat.Busy || voice.Using, _mouth?.Speaking == true, _agentPill is { IsPaused: true }, _agentPill is { Waiting: not null },
-            _agent?.Status ?? _webAgent?.Status, HandsFreeByName ? _settings.WakeVariants.Count > 0 ? $"Say “Hey {CatName}”" : $"Hold {_settings.ShikiHotkey} to talk" : null);
+            _agent?.Status ?? _webAgent?.Status, SomethingPlays ? $"Press {_settings.TalkHotkey} to talk" : null);
         cat.Show(mood, words, voice.Level);
 
         foreach (var item in Chat.Items.Where(i => !_handled.Contains(i)).ToList())
@@ -169,12 +169,15 @@ public partial class App
             else if (item is CatSaid said && !Chat.Busy)
             {
                 _handled.Add(item);
-                if (_bubble == null) cat.Say(VoicePill.Plain(said.Text));
+                var plain = VoicePill.Plain(said.Text);
+                // "Done." needs no card; an answer does.
+                if (_bubble == null) { if (plain.Length <= 30 && !Informs(plain)) cat.Flash(plain); else cat.Say(plain); }
             }
             else if (item is CatDid did)
             {
                 _handled.Add(item);
-                if (_bubble == null) cat.Say(did.Text);
+                // What it just did: a word on the seat, no card.
+                if (_bubble == null) { if (did.Text.Length <= 44) cat.Flash(did.Text); else cat.Say(did.Text); }
             }
             else if (item is ChatProblem problem)
             {
@@ -186,7 +189,7 @@ public partial class App
     }
 
     /// <summary>What the sign says. Your own words come first, then what it's doing, then whether it's listening.</summary>
-    internal static (HandsFreeMood Mood, string Words) HandsFreeSign(VoiceState state, string partial, double ready, bool thinking, bool talking, bool paused, bool asking, string? doing, string? byName = null)
+    internal static (HandsFreeMood Mood, string Words) HandsFreeSign(VoiceState state, string partial, double ready, bool thinking, bool talking, bool paused, bool asking, string? doing, string? press = null)
     {
         if (state is VoiceState.Waiting or VoiceState.Hearing && partial.Length > 0) return (HandsFreeMood.Hearing, partial);
         if (state == VoiceState.Understanding) return (HandsFreeMood.Thinking, "Thinking");
@@ -196,7 +199,7 @@ public partial class App
         if (state == VoiceState.Hearing) return (HandsFreeMood.Hearing, "Listening");
         if (doing is { Length: > 0 }) return (HandsFreeMood.Working, doing.TrimEnd('…', '.'));
         if (thinking) return (HandsFreeMood.Thinking, "Thinking");
-        if (byName != null && state == VoiceState.Off) return (HandsFreeMood.Ready, byName);
+        if (press != null && state == VoiceState.Off) return (HandsFreeMood.Ready, press);
         return state switch
         {
             VoiceState.Waiting => (HandsFreeMood.Listening, "Listening"),

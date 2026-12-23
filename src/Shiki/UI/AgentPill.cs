@@ -31,6 +31,7 @@ public sealed class AgentPill : Window
     AgentQuestion? _asked;
     IntPtr _mouseHook, _keyHook;
     readonly HookProc _mouseProc, _keyProc;
+    readonly Thought _thought;
     bool _paused;
 
     /// <summary>Stop was pressed.</summary>
@@ -89,11 +90,11 @@ public sealed class AgentPill : Window
         Content = Card = new Border
         {
             Margin = new Thickness(12),
-            Padding = new Thickness(14, 10, 11, 10),
+            Padding = new Thickness(16, 12, 13, 12),
             Background = DashKit.B(p.Card),
             BorderBrush = DashKit.B(p.Line),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
+            CornerRadius = new CornerRadius(20),
             Child = top,
             Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Direction = 270, Opacity = 0.45 },
         };
@@ -112,7 +113,8 @@ public sealed class AgentPill : Window
             _mouseHook = SetWindowsHookEx(14, _mouseProc, handle, 0);
             _keyHook = SetWindowsHookEx(13, _keyProc, handle, 0);
         };
-        BesideCat.Add(this, 12, rank: 1);
+        _thought = new Thought(this, Card, 12);
+        BesideCat.Add(this, 12, rank: 1, _thought);
         Closed += (_, _) =>
         {
             if (_mouseHook != IntPtr.Zero) UnhookWindowsHookEx(_mouseHook);
@@ -120,6 +122,13 @@ public sealed class AgentPill : Window
             _answer?.TrySetResult(false);
         };
         agent.Changed += () => _status.Text = agent.Status;
+    }
+
+    /// <summary>Done: back into the cat, then it closes.</summary>
+    public void Leave()
+    {
+        _answer?.TrySetResult(false);
+        _thought.Fold(Close);
     }
 
     /// <summary>

@@ -22,13 +22,12 @@ public sealed record OutputSetting(Func<string?> GetFolder, Action<string?> SetF
 
 /// <summary>Ask the cat: the name it goes by, the on/off switch, what it has cost, and its log. The key itself is handled here.</summary>
 public sealed record AiSetting(string CatName, Func<bool> IsOn, Action Toggle,
-    Func<string> GetVoiceEngine, Action<string> SetVoiceEngine, Func<string> GetWakeEngine, Action<string> SetWakeEngine, Func<string> DeepgramUsage,
+    Func<string> GetVoiceEngine, Action<string> SetVoiceEngine, Func<string> DeepgramUsage,
     Func<bool> VoiceAnswers, Action ToggleVoiceAnswers, Func<int> GetFollowUp, Action<int> SetFollowUp,
-    Func<bool> WakeOn, Action ToggleWake, Action TeachName,
-    Func<bool> VoiceLock, Action ToggleVoiceLock, Func<string> GetVoiceLockLevel, Action<string> SetVoiceLockLevel,
+    Action Rename,
     Func<string> GetSpeechLanguage, Action<string> SetSpeechLanguage, Func<string> GetHindiScript, Action<string> SetHindiScript,
     Func<string> GetTalkBack, Action<string> SetTalkBack, Func<string> GetTalkVoice, Action<string> SetTalkVoice, Func<string> SpokenUsage,
-    Func<string> Spent, Action OpenLog, Func<string>? TalkShortcut = null);
+    Func<string> Spent, Action OpenLog, Func<string>? TalkShortcut = null, Func<string>? HandsFreeShortcut = null);
 
 /// <summary>The routines: run one now, or remove it. New ones are made by telling the cat.</summary>
 public sealed record RoutineSetting(string CatName, Func<IReadOnlyList<Core.Routine>> All, Action<Core.Routine> Run, Action<string> Remove,
@@ -277,25 +276,7 @@ public sealed class SettingsWindow : Window
         stack.Children.Add(UiKit.Heading($"Talking to {cat}"));
         var how = UiKit.Body("");
         stack.Children.Add(how);
-        var wakeGroup = new StackPanel { Margin = new Thickness(16, 0, 0, 4) };
-        void ShowHow()
-        {
-            var shortcut = ai.TalkShortcut?.Invoke() ?? "the talk shortcut";
-            how.Text = ai.WakeOn()
-                ? $"Press {shortcut} and talk, or just say \"Hey {cat}\"."
-                : $"Press {shortcut} anywhere and talk. The microphone is on only while {cat} is listening.";
-            wakeGroup.Visibility = ai.WakeOn() ? Visibility.Visible : Visibility.Collapsed;
-        }
-        stack.Children.Add(Line($"Listen for \"Hey {cat}\"", "Wake the cat by saying its name. The mic then stays on (Windows shows its mic icon).",
-            Toggle(new SettingSwitch("", "", ai.WakeOn, () => { ai.ToggleWake(); ShowHow(); }))));
-        // Only matters while the name is listened for.
-        wakeGroup.Children.Add(Line($"Only my voice wakes {cat}", Core.Voice.VoicePrint.HasPrint
-                ? $"\"Hey {cat}\" from a video, a call or someone else is ignored. Checked on this PC."
-                : "Teach your cat its name again to record your voice (one extra sentence).",
-            Toggle(new SettingSwitch("", "", ai.VoiceLock, ai.ToggleVoiceLock))));
-        wakeGroup.Children.Add(Chips("How strict", "Relaxed if it sometimes ignores you; Strict if other voices still wake it.",
-            [("relaxed", "Relaxed"), ("normal", "Normal"), ("strict", "Strict")], ai.GetVoiceLockLevel, ai.SetVoiceLockLevel));
-        stack.Children.Add(wakeGroup);
+        void ShowHow() => how.Text = $"Press {ai.TalkShortcut?.Invoke() ?? "the talk shortcut"} anywhere and talk. For more than one thing, click {cat} three times or press {ai.HandsFreeShortcut?.Invoke() ?? "the hands-free shortcut"}: it swings down at the top of the screen and keeps listening. The microphone is on only while {cat} is listening.";
         ShowHow();
 
         stack.Children.Add(Chips("Keep listening after a reply", $"Say the next thing straight away. \"Thanks\" or \"that's all\" ends it.",
@@ -303,7 +284,7 @@ public sealed class SettingsWindow : Window
             () => ai.GetFollowUp().ToString(), v => ai.SetFollowUp(int.Parse(v))));
         stack.Children.Add(Line("Answer cards by voice", "When a card asks to send or do something, say \"yes\" or \"no\".",
             Toggle(new SettingSwitch("", "", ai.VoiceAnswers, ai.ToggleVoiceAnswers))));
-        var teach = UiKit.Button($"Rename {cat}…", ai.TeachName);
+        var teach = UiKit.Button($"Rename {cat}…", ai.Rename);
         teach.Margin = new Thickness(0, 6, 0, 0);
         stack.Children.Add(teach);
 
@@ -392,22 +373,10 @@ public sealed class SettingsWindow : Window
         var cmdNote = UiKit.Body("", 11.5);
         advanced.Children.Add(cmdNote);
 
-        var wakePart = new StackPanel();
-        var wakeWhisper = UiKit.Button("On this PC", () => { ai.SetWakeEngine("whisper"); refresh(); });
-        var wakeDeepgram = UiKit.Button("Deepgram", () => { ai.SetWakeEngine("deepgram"); refresh(); });
-        wakePart.Children.Add(Line($"Listens for \"Hey {cat}\"", "", new Border()));
-        var wakeRow = UiKit.Row(wakeWhisper, wakeDeepgram);
-        wakeRow.Margin = new Thickness(0, 0, 0, 4);
-        wakePart.Children.Add(wakeRow);
-        var wakeNote = UiKit.Body("", 11.5);
-        wakePart.Children.Add(wakeNote);
-        advanced.Children.Add(wakePart);
-
         advanced.Children.Add(UiKit.Heading("Keys"));
         var deepgramKey = KeyPart("Deepgram", Core.Voice.Deepgram.Key, Core.Voice.Deepgram.TestKey, () =>
         {
             if (ai.GetVoiceEngine() == "whisper") ai.SetVoiceEngine("deepgram");
-            if (ai.GetWakeEngine() == "whisper") ai.SetWakeEngine("deepgram");
         }, "Create one at console.deepgram.com.");
         var elevenKey = KeyPart("ElevenLabs", Core.Voice.ElevenLabs.Key, Core.Voice.ElevenLabs.TestKey, () =>
         {
@@ -429,14 +398,11 @@ public sealed class SettingsWindow : Window
         void Show()
         {
             var cmd = ai.GetVoiceEngine();
-            var wake = ai.GetWakeEngine();
             bool hasDeepgram = Core.Voice.Deepgram.HasKey;
             UiKit.Select(cmdWhisper, cmd == "whisper");
             UiKit.Select(cmdDeepgram, cmd == "deepgram");
             UiKit.Select(cmdScribe, cmd == "elevenlabs");
             UiKit.Select(cmdWispr, cmd == "wispr");
-            UiKit.Select(wakeWhisper, wake == "whisper");
-            UiKit.Select(wakeDeepgram, wake == "deepgram");
             cmdNote.Text = cmd switch
             {
                 "deepgram" => hasDeepgram
@@ -450,12 +416,6 @@ public sealed class SettingsWindow : Window
                     : "Wispr Flow's API isn't open to Shiki yet. Until it is, Whisper on this PC is used.",
                 _ => $"Free and private: Whisper turns your voice into text on this PC. It downloads once ({Core.Voice.WhisperLocal.DownloadSize}).",
             };
-            wakePart.Visibility = ai.WakeOn() ? Visibility.Visible : Visibility.Collapsed;
-            wakeNote.Text = wake == "deepgram"
-                ? hasDeepgram
-                    ? "Short bits of speech (under six seconds) go to Deepgram to check for the name; silence never leaves the PC."
-                    : "Add a Deepgram key below. Until then Whisper on this PC listens."
-                : "Free and private: short bits of speech are checked for the name on this PC.";
             wisprKey.Root.Visibility = cmd == "wispr" || Core.Voice.WisprFlow.Key.Exists ? Visibility.Visible : Visibility.Collapsed;
             usage.Text = ai.DeepgramUsage();
             usage.Visibility = usage.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -711,7 +671,7 @@ public sealed class SettingsWindow : Window
     void AddRoutines(StackPanel stack, RoutineSetting routines)
     {
         stack.Children.Add(UiKit.Heading("Routines"));
-        stack.Children.Add(UiKit.Body($"Say a routine's phrase after \"Hey {routines.CatName}\" and it all happens at once. To make your own, tell {routines.CatName} something like \"when I say meeting, turn on do not disturb and open Zoom\".", 11.5));
+        stack.Children.Add(UiKit.Body($"Say a routine's phrase to {routines.CatName} and it all happens at once. To make your own, tell {routines.CatName} something like \"when I say meeting, turn on do not disturb and open Zoom\".", 11.5));
         var list = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         void Fill()
         {

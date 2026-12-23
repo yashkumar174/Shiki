@@ -60,7 +60,7 @@ public sealed class MeetingSession
         var meeting = new Meeting { App = app };
         string? wav = settings.KeepMeetingAudio ? Path.Combine(Path.GetTempPath(), $"shiki-meeting-{meeting.Id}.wav") : null;
         var audio = new MeetingAudio(wav);
-        IMeetingTranscriber words = Speech.CommandsOnDeepgram(settings) || (settings.WakeEngine == "deepgram" && Deepgram.HasKey)
+        IMeetingTranscriber words = settings.VoiceEngine is "deepgram" or "elevenlabs" && Deepgram.HasKey
             ? new DeepgramMeeting(Deepgram.Key.Read()!, Speech.KeyTerms(catName))
             : new WhisperMeeting();
         var session = new MeetingSession(meeting, audio, words, wav);

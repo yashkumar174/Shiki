@@ -24,7 +24,8 @@ Press means tap and let go; hold means keep it down.
 
 ## 2. Talking and asking
 
-- [ ] **"Hey" + the cat's name** (if the wake word is on), then a request.
+- [ ] **Alt+V**, then a request: a small pill comes out of the cat (not the whole chat), shows your words and the answer, and goes away by itself. Hold Alt+V: it listens until you let go.
+- [ ] Right-click the cat: no "Listen for Hey…" in the menu; Settings → Voice has none of it either. "Rename…" there opens the Cats page.
 - [ ] Ask (Claude) "remind me in 2 minutes to drink water": a card, Do it; the reminder pops up and is said aloud.
 - [ ] Ask "what's the battery", "volume 30", "dark mode on": instant, no card.
 - [ ] Ask (Claude) "find the cheapest bus from Bangalore to Goa": the answer has link buttons under it (redbus.in, goibibo.com…), one bubble.
@@ -104,7 +105,7 @@ Press means tap and let go; hold means keep it down.
 ## 8. Writing help (Claude)
 
 - [ ] Select text in any app, Alt+Space → Fix; also Shorter, Polite, Translate, Write a reply (copies the reply), and "More…" → your own words ("make it funnier").
-- [ ] Undo on the toast after Replace puts the old text back.
+- [ ] After Replace nothing pops up; Ctrl+Z in the app puts the old text back.
 
 ## 9. Meetings (Claude)
 
@@ -120,14 +121,21 @@ Press means tap and let go; hold means keep it down.
 
 ## 11. Hands-free
 
-- [ ] Ctrl+Alt+H: the cat leaves its place, drops down at the top middle of the screen and swings; the sign says "Listening". The app you were in keeps the keyboard.
+- [ ] Click the cat three times (or Ctrl+Alt+H): it leaves its place and comes down at the top middle of the screen on a swing; the seat says "Listening". Two clicks still open the file window, a moment later.
+- [ ] The app you were in keeps the keyboard.
 - [ ] Say "what's the time": your words show on the sign, then the answer under it, then "Listening" again without pressing anything.
 - [ ] **(Claude)** "Open Notepad and write a short weather report": it goes in at once, with no retyping.
-- [ ] "Play lofi music on YouTube": a video opens and plays. With speakers, the sign then says how to be heard ("Say Hey …"); say it and "pause". With headphones it keeps listening.
+- [ ] "Play lofi music on YouTube": a video opens and plays. With speakers, the seat then says "Press Alt+V to talk"; do, and say "pause". With headphones it keeps listening.
 - [ ] Ctrl+Alt+H again, Esc twice, the stop button, "stop listening": each ends it; the cat climbs up and is back in its place. "Thanks" doesn't end it.
 - [ ] `Shiki.exe --agent-test handsfree` (leave the PC alone for 15 seconds): the log ends "0 failed". `--agent-test notepad` with Notepad closed: "ok".
 
+### Cards like thoughts
+
+- [ ] Convert a photo: no card, the cat is happy; right-click it: "Open <the new file>" is at the top. Convert a broken file: a card says what's wrong.
+- [ ] "Remind me in 1 minute to stretch" (or start a call): three puffs rise from the cat and the card opens out of them; closing it folds it back.
+- [ ] Settings → "Show every note": the finished ones show again.
+
 ## 12. Updates and settings
 
-- [ ] Settings → Update by itself is on; when a new version is out, a note says "Shiki X is ready" with Restart now.
+- [ ] Settings → Update by itself is on; when a new version is out, "Restart to update" is at the top of the cat's menu (it also goes in when Shiki next closes).
 - [ ] Settings → Know my town, Privacy guard and the other switches change what they say.

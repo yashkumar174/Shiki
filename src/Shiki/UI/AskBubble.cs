@@ -34,6 +34,7 @@ public sealed class AskBubble : Window
     readonly string _catName;
     readonly ImageSource _head;
     readonly Action<string> _open;
+    readonly Thought _thought;
     readonly Action _openDashboard;
     readonly StackPanel _items = new();
     readonly ScrollViewer _scroll;
@@ -101,7 +102,7 @@ public sealed class AskBubble : Window
         stack.Children.Add(header);
         stack.Children.Add(_scroll);
         stack.Children.Add(_input.Root);
-        Content = new Border
+        var card = new Border
         {
             Margin = new Thickness(Shadow),
             Background = DashKit.B(p.Card),
@@ -111,6 +112,9 @@ public sealed class AskBubble : Window
             Child = stack,
             Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 270, Opacity = p.Dark ? 0.5 : 0.18 },
         };
+
+        Content = card;
+        _thought = new Thought(this, card, Shadow);
 
         _whole = from != null;
         _first = from ?? (chat.Busy || chat.Items.OfType<PlanItem>().Any(x => x.State is PlanState.Waiting or PlanState.Running)
@@ -143,6 +147,8 @@ public sealed class AskBubble : Window
         SizeChanged += (_, _) => Top = _top ?? _bottom - ActualHeight;
         Loaded += (_, _) =>
         {
+            // The person asked for it and is about to type: no waiting for the puffs.
+            if (Opacity >= 1) _thought.Open(wait: false);
             if (_top != null) return;
             Shell.NativeMethods.ForceForeground(new WindowInteropHelper(this).Handle);
             Activate();
@@ -179,6 +185,7 @@ public sealed class AskBubble : Window
         if (Opacity >= 1) return;
         BeginAnimation(OpacityProperty, new DoubleAnimation(Opacity, 1, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 150 : 0)) { FillBehavior = FillBehavior.Stop });
         Opacity = 1;
+        _thought.Open(bloom: false);
     }
 
     public void FocusBox()

@@ -71,7 +71,7 @@ public sealed class NotesPill : Window
         left.Children.Add(_time);
         left.Children.Add(meters);
 
-        var mark = _k.IconButton("\uE734", () => MarkRequested?.Invoke(), "Mark this moment (or say \"Hey Sky, mark that\")", 13, p.Text, 30);
+        var mark = _k.IconButton("\uE734", () => MarkRequested?.Invoke(), "Mark this moment (or say \"mark that\")", 13, p.Text, 30);
         var stop = _k.Button("Stop", () => StopRequested?.Invoke(), DashKit.Pill.Quiet, "\uE71A", 12.5);
         stop.Padding = new Thickness(10, 4, 12, 5);
         stop.Margin = new Thickness(4, 0, 2, 0);
@@ -119,7 +119,7 @@ public sealed class NotesPill : Window
         };
         Content = card;
 
-        BesideCat.Add(this, 12, rank: 4);
+        BesideCat.Add(this, 12, rank: 4, new Thought(this, card, 12));
 
         SourceInitialized += (_, _) =>
         {

@@ -53,6 +53,18 @@ public sealed class Waveform : Canvas
         set { foreach (var bar in _bars) bar.Fill = value; }
     }
 
+    /// <summary>Each bar its own step from one colour to the other.</summary>
+    public void Shade(Color from, Color to)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            double t = i / 3.0;
+            var brush = new SolidColorBrush(Color.FromRgb((byte)(from.R + (to.R - from.R) * t), (byte)(from.G + (to.G - from.G) * t), (byte)(from.B + (to.B - from.B) * t)));
+            brush.Freeze();
+            _bars[i].Fill = brush;
+        }
+    }
+
     void Start()
     {
         if (_running) return;

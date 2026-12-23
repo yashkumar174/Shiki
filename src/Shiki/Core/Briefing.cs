@@ -16,12 +16,6 @@ namespace Shiki.Core;
 /// </summary>
 public static class Briefing
 {
-    /// <summary>A day starts at 4 am: "Hey Sky" at 2 am still belongs to the night before.</summary>
-    public static DateTime DayStart(DateTime now) => now.Hour >= 4 ? now.Date.AddHours(4) : now.Date.AddDays(-1).AddHours(4);
-
-    /// <summary>The first "Hey Sky" since the day started.</summary>
-    public static bool FirstToday(DateTime? last, DateTime now) => last is not { } was || was < DayStart(now);
-
     /// <summary>
     /// Sends the briefing ("good morning", "brief me", "what's my day like", "aaj ka plan"); said
     /// on its own, so "what's on today" stays the quick calendar answer.
@@ -44,7 +38,7 @@ public static class Briefing
         var mail = Gmail.Connected ? Gmail.Search(MailQuery, 12, ct) : null;
 
         var note = new StringBuilder();
-        note.Append($"Briefing: the person is starting their day with you (\"Hey {catName}\", \"brief me\"). Now: {now:dddd d MMMM, HH:mm}. ");
+        note.Append($"Briefing: the person is starting their day with you (\"brief me\"). Now: {now:dddd d MMMM, HH:mm}. ");
         note.Append("Write their briefing from the facts below, to be read aloud: plain spoken sentences, 3 to 6 of them, under 90 words, no lists, headings or bold. ");
         note.Append("Greet them for the time of day. Meetings first: what and when, and a video call if one is soon. ");
         note.Append("Then the emails that matter: from real people, or about money, bills, deliveries, work or deadlines; skip newsletters, offers and automatic mail; who and what in a few words. If none matter, say the inbox is quiet. ");

@@ -12,7 +12,7 @@ public enum VoiceState { Off, GettingReady, Waiting, Hearing, Understanding }
 /// <summary>
 /// Talking to the cat: listen, turn it into text, and hand it to the chat. A plain "yes" or "no"
 /// while a plan card waits answers the card instead. After every spoken request the cat keeps
-/// listening for a few seconds (a conversation), so the next thing needs no "Hey Sky" and no
+/// listening for a few seconds (a conversation), so the next thing needs no
 /// button; "thanks" or "that's all", or a few quiet seconds, ends it. While it waits for you to
 /// speak again nothing goes to Deepgram: it connects once you start talking.
 /// Raises Changed on the thread it was made on (the UI thread).
@@ -36,7 +36,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
     public bool Choosing => Answering && chat.WaitingPlan == null && chat.WaitingChoice != null;
     /// <summary>Listening while a send counts down: "stop" cancels it.</summary>
     public bool CountingDown => Answering && chat.WaitingPlan is { SendsAt: not null };
-    /// <summary>True while waiting for a follow-up in a conversation (no "Hey Sky" needed).</summary>
+    /// <summary>True while waiting for a follow-up in a conversation (nothing to press).</summary>
     public bool FollowingUp { get; private set; }
     /// <summary>The words so far, while Deepgram writes them down live.</summary>
     public string Partial { get; private set; } = "";
@@ -167,7 +167,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
                 });
                 Set(VoiceState.Waiting);
                 var listening = mic.Listen(ct);
-                // Asked on purpose (the mic, the shortcut, "Hey Sky"): connect straight away.
+                // Asked on purpose (the mic, the shortcut): connect straight away.
                 if (key && !followUp) connecting = Connect();
                 heard = await listening;
                 if (connecting != null) live = await connecting;
@@ -366,13 +366,13 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
         if (fromFollowUp && !HandsFree && (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > MaxFollowUpWords || _turns > MaxTurns))
         {
             AiLog.Write("ignored", $"{text.Split(' ').Length} words while waiting for a follow-up");
-            chat.Say(new CatDid("\uE720", $"That sounded like something else talking, so I stopped listening. Say \"Hey {catName()}\" when you need me."));
+            chat.Say(new CatDid("\uE720", $"That sounded like something else talking, so I stopped listening. Press {settings.TalkHotkey} when you need me."));
             ConversationEnded?.Invoke();
             return;
         }
 
         // "Hey Sky, compress it" in the middle of a conversation: the name isn't part of the request.
-        var (named, after) = WakeMatcher.Match(text, catName(), settings.WakeVariants);
+        var (named, after) = WakeMatcher.Match(text, catName());
         if (named)
         {
             if (after.Length == 0) { if (listenAfter) Continue(); return; }
@@ -465,7 +465,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
 
     void EndConversation(bool quietly = false)
     {
-        if (!quietly) chat.Say(new CatDid("\uE720", $"Okay. Say \"Hey {catName()}\" when you need me."));
+        if (!quietly) chat.Say(new CatDid("\uE720", $"Okay. Press {settings.TalkHotkey} when you need me."));
         AiLog.Write("ended", quietly ? "conversation (quiet)" : "conversation (said so)");
         ConversationEnded?.Invoke();
     }

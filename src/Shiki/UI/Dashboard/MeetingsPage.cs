@@ -41,7 +41,7 @@ public sealed class MeetingsPage(DashKit k, DashboardHost host, string? openId, 
         }
         head.Children.Add(k.Text("Meetings", 34, font: DashKit.Pixel));
         page.Children.Add(head);
-        var sub = k.Text($"Say \"Hey {host.CatName()}, take notes\" when a call starts, or press {host.Settings.NotesHotkey}. At the end you get a summary, decisions, your tasks and a follow-up email.", 15, P.Muted, wrap: true);
+        var sub = k.Text($"Press {host.Settings.TalkHotkey} and say \"take notes\" when a call starts, or press {host.Settings.NotesHotkey}. At the end you get a summary, decisions, your tasks and a follow-up email.", 15, P.Muted, wrap: true);
         sub.Margin = new Thickness(0, 6, 0, 22);
         page.Children.Add(sub);
 
@@ -360,7 +360,7 @@ public sealed class MeetingsPage(DashKit k, DashboardHost host, string? openId, 
         try
         {
             ClipboardTools.Retry(() => Clipboard.SetText(text));
-            ToastHost.Show(ToastWindow.Brief("Copied"));
+            ToastHost.Show(ToastWindow.Brief("Copied"), Note.Finished);
         }
         catch (Exception ex)
         {

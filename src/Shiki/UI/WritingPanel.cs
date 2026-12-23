@@ -384,7 +384,7 @@ public sealed class WritingPanel : Window
         var target = _target;
         if (done)
         {
-            ToastHost.Show(ToastWindow.Message("Replaced", "The new text is in. Changed your mind?", null, ("Undo", () => _ = Selection.Undo(target))));
+            ToastHost.Show(ToastWindow.Message("Replaced", "The new text is in. Changed your mind?", null, ("Undo", () => _ = Selection.Undo(target))), Note.Finished);
             Close();
         }
         else
@@ -398,7 +398,7 @@ public sealed class WritingPanel : Window
     void CopyAndClose(string text)
     {
         try { Clipboard.SetText(text); } catch (Exception) { }
-        ToastHost.Show(ToastWindow.Brief("Copied"));
+        ToastHost.Show(ToastWindow.Brief("Copied"), Note.Finished);
         Close();
     }
 

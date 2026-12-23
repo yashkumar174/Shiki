@@ -37,16 +37,10 @@ public static class Speech
 
     public static bool Hindi => Language == "hi-en";
 
-    /// <summary>Whisper for what the person says (not the wake word): multilingual when they speak Hindi.</summary>
+    /// <summary>Whisper for what the person says : multilingual when they speak Hindi.</summary>
     public static WhisperLocal Local => Hindi ? WhisperHindi : Whisper;
 
-    /// <summary>The wake word goes to Deepgram (speech bursts only) rather than Whisper; set from settings.</summary>
-    public static bool WakeOnDeepgram { get; set; }
-
     public static bool CommandsOnDeepgram(Settings settings) => settings.VoiceEngine == "deepgram" && Deepgram.HasKey;
-
-    /// <summary>ElevenLabs Scribe writes down what's said (set from settings, for the "Hey Sky, …" check too).</summary>
-    public static bool OnScribe { get; set; }
 
     public static bool CommandsOnScribe(Settings settings) => settings.VoiceEngine == "elevenlabs" && ElevenLabs.HasKey;
 

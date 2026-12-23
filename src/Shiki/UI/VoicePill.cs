@@ -16,7 +16,7 @@ using Shiki.UI.Dashboard;
 namespace Shiki.UI;
 
 /// <summary>
-/// "Hey Sky": a small pill above the cat instead of the whole chat. It springs open from a dot,
+/// Talking to the cat: a small pill above the cat instead of the whole chat. It springs open from a dot,
 /// a waveform moves with your voice and your words appear as you say them; then the cat's short
 /// answer (or what it did). Anything that needs more room (a card to confirm, a table, a long
 /// answer) grows the pill into the full chat; so does a click. It never takes the keyboard, and
@@ -44,6 +44,7 @@ public sealed class VoicePill : Window
     readonly Border _waveDisc;
     readonly TextBlock _words, _answer;
     readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(14) };
+    readonly Thought _thought;
     Spring? _spring;
     double _bottom;
     bool _closing, _expanded, _morphing;
@@ -131,7 +132,9 @@ public sealed class VoicePill : Window
             // Never takes the keyboard: whatever you were typing in keeps it.
             SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x08000000 | 0x80);
         };
-        Loaded += (_, _) => Open();
+        // It has an opening of its own (a dot that grows); the puffs lead up to it.
+        _thought = new Thought(this, _card, () => new Rect(Left + Canvas.GetLeft(_card), Top + Canvas.GetTop(_card), Math.Max(1, _card.ActualWidth), Math.Max(1, _card.ActualHeight)), blooms: false);
+        Loaded += (_, _) => { Open(); _thought.Open(); };
         _voice.Changed += Refresh;
         _chat.Changed += Refresh;
         _voice.ConversationEnded += Ended;
@@ -237,6 +240,7 @@ public sealed class VoicePill : Window
     public void MorphInto(Rect target, double radius, Action reveal)
     {
         _closing = true;
+        _thought.Drop();
         _idle.Stop();
         _spring?.Stop();
         _morphing = true;

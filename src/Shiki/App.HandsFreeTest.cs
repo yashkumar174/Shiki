@@ -81,7 +81,7 @@ public partial class App
         Check("your words, as you say them", Sign(VoiceState.Hearing, "draw a house") == "draw a house" && Sign(VoiceState.Hearing, "stop", doing: "Typing…") == "stop");
         Check("what it's doing", Sign(VoiceState.Waiting, doing: "Typing…") == "Typing" && Sign(VoiceState.Waiting, doing: "Typing…", paused: true) == "Paused" && Sign(VoiceState.Waiting, doing: "x", asking: true) == "Your turn");
 
-        Check("while a video plays, it says how to be heard", HandsFreeSign(VoiceState.Off, "", 0, false, false, false, false, null, "Say “Hey Mochi”").Words == "Say “Hey Mochi”" && HandsFreeSign(VoiceState.Waiting, "", 0, false, false, false, false, null, "Say “Hey Mochi”").Words == "Listening");
+        Check("while a video plays, it says how to be heard", HandsFreeSign(VoiceState.Off, "", 0, false, false, false, false, null, "Press Alt+V to talk").Words == "Press Alt+V to talk" && HandsFreeSign(VoiceState.Waiting, "", 0, false, false, false, false, null, "Press Alt+V to talk").Words == "Listening");
 
         // ---- A video's voices aren't yours ----
         using (var sound = new PcSound())
@@ -173,7 +173,7 @@ public partial class App
         _ = pill.Ask(new Core.Ai.AgentQuestion("Pick a seat", true) { Handover = true, Again = true });
         await Task.Delay(700);
         double cardTop = pill.Top + 12;
-        Check("a question shows, under the sign", pill.Card.Visibility == Visibility.Visible && cardTop >= cat.Area.Bottom && cardTop < cat.Area.Bottom + 20, $"card at {cardTop}, sign to {cat.Area.Bottom}");
+        Check("a question shows, under the sign", pill.Card.Visibility == Visibility.Visible && cardTop >= cat.Area.Bottom && cardTop < cat.Area.Bottom + Thought.Room + 8, $"card at {cardTop}, sign to {cat.Area.Bottom}");
         pill.Answer(true);
         await Task.Delay(200);
         Check("answered, it goes again", pill.Card.Visibility == Visibility.Collapsed);
@@ -185,6 +185,13 @@ public partial class App
         Check("it stays while it only listens", cat.Saying != null);
         cat.Show(HandsFreeMood.Hearing, "now");
         Check("and makes way when you talk", cat.Saying == null);
+        cat.Show(HandsFreeMood.Listening, "Listening");
+        cat.Flash("Opening YouTube");
+        Check("what it did is a word on the seat, no card", cat.Sign == "Opening YouTube" && cat.Saying == null, cat.Sign);
+        cat.Show(HandsFreeMood.Hearing, "and then");
+        Check("your words come first", cat.Sign == "and then", cat.Sign);
+        cat.Show(HandsFreeMood.Listening, "Listening");
+        Check("and it's back to listening", cat.Sign == "Listening", cat.Sign);
         bool gone = false;
         cat.Leave(() => gone = true);
         await Task.Delay(900);
@@ -249,21 +256,27 @@ public partial class App
     /// <summary>The hands-free cat in each mood, side by side on a made-up desktop.</summary>
     void HandsFreePictures(string file)
     {
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Background = new LinearGradientBrush(Color.FromRgb(0x7F, 0xB8, 0xD8), Color.FromRgb(0xF2, 0xC9, 0xA0), 45) };
-        foreach (var (mood, words, say, pose) in new (HandsFreeMood, string, string?, CatPose)[]
+        var desk = new LinearGradientBrush(Color.FromRgb(0x7F, 0xB8, 0xD8), Color.FromRgb(0xF2, 0xC9, 0xA0), 45);
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Background = desk };
+        void Add(CatSkin skin, HandsFreeMood mood, string words, string? say, CatPose pose, int tail)
         {
-            (HandsFreeMood.Listening, "Listening", null, CatPose.Idle),
-            (HandsFreeMood.Hearing, "draw a house with a red roof and a tree", null, CatPose.Listen),
-            (HandsFreeMood.Thinking, "Thinking", null, CatPose.LookRight),
-            (HandsFreeMood.Working, "Drawing", null, CatPose.TapLeft),
-            (HandsFreeMood.Listening, "Listening", "Playing India's Got Latent S2 on YouTube.", CatPose.Happy),
-            (HandsFreeMood.Paused, "Paused", null, CatPose.Blink),
-        })
-        {
-            var cat = new HandsFreeCat(Skin, listens: false);
-            grid.Children.Add(cat.Preview(mood, words, say, pose));
+            var cat = new HandsFreeCat(skin, listens: false);
+            grid.Children.Add(cat.Preview(mood, words, say, pose, tail: tail));
             cat.Close();
         }
-        DashboardWindow.SaveElement(grid, 460 * 3, file);
+        Add(Skin, HandsFreeMood.Listening, "Listening", null, CatPose.Idle, 1);
+        Add(Skin, HandsFreeMood.Hearing, "draw a house with a red roof and a tree", null, CatPose.Listen, 4);
+        Add(Skin, HandsFreeMood.Thinking, "Thinking", null, CatPose.LookRight, 9);
+        Add(Skin, HandsFreeMood.Working, "Drawing the roof", null, CatPose.TapLeft, 12);
+        Add(Skin, HandsFreeMood.Listening, "Listening", "India's Got Latent S2, episode 8, is 1 hour 12 minutes long.", CatPose.Happy, 3);
+        Add(Skin, HandsFreeMood.Paused, "Paused", null, CatPose.Blink, 0);
+        DashboardWindow.SaveElement(grid, 520 * 3, file);
+        // Every cat, and everything they can wear.
+        grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Background = desk };
+        foreach (var skin in CatSprites.Skins) Add(skin, HandsFreeMood.Listening, "Listening", null, CatPose.Idle, 2);
+        foreach (var wear in CatSprites.Accessories) Add(CatSprites.Dressed(Skin, wear.Id), HandsFreeMood.Hearing, "Listening", null, CatPose.Listen, 13);
+        foreach (var pose in new[] { CatPose.Talk, CatPose.Grumpy, CatPose.Startled, CatPose.Purr }) Add(CatSprites.Skins[0], HandsFreeMood.Listening, pose.ToString(), null, pose, 6);
+        foreach (FrameworkElement one in grid.Children) one.Margin = new Thickness(-110, 0, -110, 0);
+        DashboardWindow.SaveElement(grid, 300 * 5, file.Replace(".png", "-cats.png"));
     }
 }

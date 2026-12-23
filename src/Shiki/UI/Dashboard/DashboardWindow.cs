@@ -61,9 +61,8 @@ public sealed class DashboardHost
     public Core.Ai.CatChat? Chat { get; init; }
     /// <summary>Talking to the cat; null when there's no chat.</summary>
     public Core.Voice.VoiceInput? Voice { get; init; }
-    /// <summary>Opens "Teach your cat its name" (the wake word).</summary>
-    public Action? TeachName { get; init; }
-    public Func<bool>? NameTaught { get; init; }
+    /// <summary>Up to the top of the screen, and keep listening.</summary>
+    public Action? HandsFree { get; init; }
     public required Func<string> CatName { get; init; }
     /// <summary>Opens a file the way the app does: videos and music in the player, the rest in their usual app.</summary>
     public required Action<string> OpenFile { get; init; }
@@ -357,7 +356,7 @@ public sealed class DashboardWindow : Window
         else if (_page == DashPage.Ask && _host.Chat != null)
         {
             var view = Ask();
-            // Settings may have changed meanwhile (the name taught, the wake word switched on).
+            // Settings may have changed meanwhile (the look, the cat, a key).
             view.Refresh();
             var ask = view.Root;
             if (ask.Parent is Decorator old) old.Child = null;
@@ -971,9 +970,8 @@ public sealed class DashboardWindow : Window
             ("Choose where results go", s.ChoseOutputFolder, () => { s.ChoseOutputFolder = true; _host.SaveSettings(); _host.OpenSettings(); Rebuild(); }),
             ("Start with Windows", _host.StartsWithWindows(), () => { _host.StartWithWindows(); Rebuild(); }),
         };
-        // Once the cat can talk (a Claude key is saved): teach it its name for "Hey <name>".
-        if (_host.TeachName != null && _host.NameTaught != null && Core.Ai.ClaudeKey.Exists)
-            steps.Add(($"Teach {_host.CatName()} its name", _host.NameTaught(), _host.TeachName));
+        // Once the cat can talk (a Claude key is saved).
+        if (Core.Ai.ClaudeKey.Exists) steps.Add(("Give your cat a name", s.CatNames.Count > 0, () => Show(DashPage.Cats)));
         int done = steps.Count(x => x.Done);
         if (done == steps.Count) return null;
 

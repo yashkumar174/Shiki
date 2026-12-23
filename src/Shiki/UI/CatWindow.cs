@@ -118,6 +118,8 @@ public sealed class CatWindow : Window
     public event Action<string[], Point>? FilesDropped;
     public event Action<Point>? MenuRequested;
     public event Action? PickFilesRequested;
+    /// <summary>Clicked three times: up to the top of the screen, and keep listening.</summary>
+    public event Action? HandsFreeRequested;
 
     public CatWindow(Settings settings)
     {
@@ -982,14 +984,33 @@ public sealed class CatWindow : Window
         return dx < -90 ? CatPose.LookLeft : dx > 90 ? CatPose.LookRight : CatPose.Idle;
     }
 
-    // ---- Mouse: click to meow, drag along the edge, double-click to pick files ----
+    // ---- Mouse: click to meow, drag along the edge, double-click to pick files, three clicks for hands-free ----
+
+    DispatcherTimer? _twice;
+
+    /// <summary>Clicked again quickly: two is "pick files" (once it's clear there's no third), three is hands-free.</summary>
+    internal void Clicked(int times)
+    {
+        _twice?.Stop();
+        _twice = null;
+        if (times == 3) HandsFreeRequested?.Invoke();
+        if (times != 2) return;
+        _twice = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime + 30) };
+        _twice.Tick += (_, _) =>
+        {
+            _twice?.Stop();
+            _twice = null;
+            PickFilesRequested?.Invoke();
+        };
+        _twice.Start();
+    }
 
     void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
         Touch();
-        if (e.ClickCount == 2)
+        if (e.ClickCount > 1)
         {
-            PickFilesRequested?.Invoke();
+            Clicked(e.ClickCount);
             return;
         }
         NativeMethods.GetCursorPos(out var p);

@@ -37,6 +37,7 @@ public sealed class ToastWindow : Window
     readonly WrapPanel _buttons = new() { Margin = new Thickness(0, 9, 0, -6), Visibility = Visibility.Collapsed };
     readonly Border _close;
     readonly DispatcherTimer _autoClose = new();
+    readonly Thought _thought;
     bool _closing, _shimmering;
 
     /// <summary>Says something and asks nothing: makes way for the next note.</summary>
@@ -44,6 +45,10 @@ public sealed class ToastWindow : Window
     /// <summary>A job still going: its card stays, since the result comes in it.</summary>
     public bool Working => _job is { State: < JobState.Done };
     public bool GoingAway => _closing;
+    public string Heading => _title.Text;
+
+    /// <summary>A finished job that still needs you: it failed, there's a link to use, or the answer is in the note itself.</summary>
+    public static bool Matters(JobState state, bool link, bool files, bool note) => state == JobState.Failed || state == JobState.Done && (link || note && !files);
     /// <summary>The card itself (for a picture of it).</summary>
     public Border Card { get; }
 
@@ -176,8 +181,8 @@ public sealed class ToastWindow : Window
         Content = Card = new Border
         {
             Margin = new Thickness(Pad),
-            Padding = new Thickness(14, 11, 14, 12),
-            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(16, 13, 16, 14),
+            CornerRadius = new CornerRadius(20),
             Background = DashKit.B(p.Card),
             BorderBrush = DashKit.B(p.Line),
             BorderThickness = new Thickness(1),
@@ -185,7 +190,7 @@ public sealed class ToastWindow : Window
             Child = new Grid { Children = { row, _close } },
         };
         SourceInitialized += (_, _) => MakeNonActivating();
-        ContentRendered += (_, _) => BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 160 : 0)));
+        _thought = new Thought(this, Card, Pad);
 
         _autoClose.Tick += (_, _) => CloseAnimated();
         MouseEnter += (_, _) => { _autoClose.Stop(); FadeClose(1); };
@@ -354,9 +359,14 @@ public sealed class ToastWindow : Window
         if (_closing) return;
         _closing = true;
         _autoClose.Stop();
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 140 : 0));
-        fade.Completed += (_, _) => Close();
-        BeginAnimation(OpacityProperty, fade);
+        _thought.Fold(Close);
+    }
+
+    /// <summary>Puts it beside the cat, and out it comes.</summary>
+    internal void ShowByCat()
+    {
+        Show();
+        BesideCat.Add(this, Pad, rank: 2, _thought);
     }
 
     void MakeNonActivating()
@@ -368,19 +378,39 @@ public sealed class ToastWindow : Window
     }
 }
 
+/// <summary>What a note is for.</summary>
+public enum Note
+{
+    /// <summary>A question, a problem, a reminder, an answer: it shows.</summary>
+    NeedsYou,
+    /// <summary>Something went as it should: the cat is happy, and that's all (unless every note is wanted).</summary>
+    Finished,
+}
+
 /// <summary>Shows the notes beside the cat, a few at most: a plain one makes way as soon as another comes.</summary>
 public static class ToastHost
 {
     const int Most = 3;
     static readonly List<ToastWindow> Open = [];
 
-    public static void Show(ToastWindow toast)
+    /// <summary>Show what's finished too, not just what needs the person (Settings).</summary>
+    public static bool Everything { get; set; }
+    /// <summary>A note that wasn't shown (its title): the cat reacts instead.</summary>
+    public static event Action<string>? KeptQuiet;
+
+    public static void Show(ToastWindow toast, Note note = Note.NeedsYou)
     {
+        if (note == Note.Finished && !Everything)
+        {
+            var title = toast.Heading;
+            toast.Close();
+            KeptQuiet?.Invoke(title);
+            return;
+        }
         foreach (var old in Leaving(Open.Where(t => !t.GoingAway).Select(t => (t.Plain, t.Working)).ToList()).Select(i => Open.Where(t => !t.GoingAway).ElementAt(i)).ToList()) old.CloseAnimated();
         Open.Add(toast);
         toast.Closed += (_, _) => Open.Remove(toast);
-        toast.Show();
-        BesideCat.Add(toast, ToastWindow.Pad, rank: 2);
+        toast.ShowByCat();
     }
 
     /// <summary>Which of the open notes (oldest first) make way for a new one: the plain ones, and the oldest finished ones over the limit.</summary>

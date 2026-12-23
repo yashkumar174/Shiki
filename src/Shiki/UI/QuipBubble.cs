@@ -29,17 +29,19 @@ public sealed class QuipBubble : Window
 
         var words = k.Text(text, 13.5, k.P.Text, wrap: true);
         words.MaxWidth = 260;
-        Content = new Border
+        var card = new Border
         {
             Margin = new Thickness(10),
             Padding = new Thickness(14, 9, 14, 10),
             Background = DashKit.B(k.P.Card),
             BorderBrush = DashKit.B(k.P.Line),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14, 14, 14, 4),
+            CornerRadius = new CornerRadius(18),
             Child = words,
             Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Direction = 270, Opacity = 0.4 },
         };
+        Content = card;
+        var thought = new Thought(this, card, 10);
         Opacity = 0;
         SourceInitialized += (_, _) =>
         {
@@ -50,10 +52,10 @@ public sealed class QuipBubble : Window
         Loaded += (_, _) =>
         {
             // On the open side of the cat, whichever edge it's on.
-            var spot = CatWindow.Beside(cat, away, new Size(ActualWidth, ActualHeight), 4);
+            var spot = CatWindow.Beside(cat, away, new Size(ActualWidth, ActualHeight), Thought.Room - 10);
             Left = spot.X;
             Top = spot.Y;
-            BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 180 : 0)));
+            thought.Open();
         };
         // Long enough to read: a second per few words, at least four.
         var stay = TimeSpan.FromSeconds(Math.Clamp(text.Split(' ').Length / 2.5, 4, 9));
@@ -61,9 +63,7 @@ public sealed class QuipBubble : Window
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 300 : 0));
-            fade.Completed += (_, _) => Close();
-            BeginAnimation(OpacityProperty, fade);
+            thought.Fold(Close);
         };
         timer.Start();
     }

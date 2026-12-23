@@ -173,7 +173,7 @@ public sealed class HistoryList(DashKit k, DashboardHost host, bool canRemove = 
         try
         {
             ClipboardTools.CopyFiles(outputs);
-            ToastHost.Show(ToastWindow.Brief("Copied"));
+            ToastHost.Show(ToastWindow.Brief("Copied"), Note.Finished);
         }
         catch (Exception ex)
         {

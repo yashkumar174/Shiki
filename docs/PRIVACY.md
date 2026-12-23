@@ -15,7 +15,6 @@ Shiki is a Windows desktop assistant: a small cat on your screen that converts a
 - Your files. Conversions, compression, PDF tools, renaming, tidying and backups all happen on your PC.
 - The disk clean-up: it looks at file sizes and dates on your PC and deletes only after your yes. If you ask the cat about your disk in words, the sizes, and the names of the biggest files and folders, go to Claude like any other request.
 - Settings, history, tasks, routines, meeting notes and the cat's log, in your Windows user folder (`%LOCALAPPDATA%\Shiki`).
-- Your voiceprint for "only my voice wakes the cat", made and compared on your PC.
 - Speech recognition with Whisper, when you choose it instead of Deepgram.
 
 ## What is sent, and to whom
@@ -36,11 +35,13 @@ Shiki is a Windows desktop assistant: a small cat on your screen that converts a
 Before text from documents, the clipboard or email is sent, Shiki's privacy guard hides card numbers, Aadhaar and PAN numbers, passwords and API keys it finds, on your PC. Anthropic's API terms apply to what is sent; under them, API inputs aren't used to train models.
 
 **Deepgram**, with your own Deepgram key, if you choose Deepgram for speech:
-- short recordings of what you say to the cat (and, for the wake word, short bursts of speech the PC heard);
+- short recordings of what you say to the cat;
 - the sound of a meeting while you have asked for meeting notes, and what the PC plays while live captions are on;
 - the text of replies the cat reads aloud, when you choose a Deepgram voice.
 
-**Hands-free** (Ctrl+Alt+H): the microphone stays open while the cat hangs at the top of the screen. Silence and the wait between requests stay on your PC; when someone talks, what's said goes to the speech service you chose, as above. While the PC's speakers are playing something, that kind of listening is off and only the cat's name is listened for (Shiki looks at how loud the PC is, not at what plays).
+**Hands-free** (Ctrl+Alt+H, or three clicks on the cat): the microphone stays open while the cat is at the top of the screen. Silence and the wait between requests stay on your PC; when someone talks, what's said goes to the speech service you chose, as above. While the PC's speakers are playing something, that kind of listening is off until you press the talk shortcut (Shiki looks at how loud the PC is, not at what plays).
+
+Outside hands-free the microphone is on only after you press the talk shortcut or a mic button. Earlier versions could listen for "Hey" and the cat's name; that's gone since 2.74.0, and the voiceprint it kept on your PC is deleted when the new version starts.
 
 **YouTube**, when you ask for a video to play: the words to look for go to youtube.com, the same as searching there, and the video opens in your browser.
 
@@ -79,7 +80,7 @@ When you connect a phone, photos and files go directly between the phone and you
 
 ## Your choices
 
-- Turn off the wake word, voice features, talking back, the privacy guard, suggestions and the cat's remarks in Settings.
+- Turn off voice features, talking back, the privacy guard, suggestions and the cat's remarks in Settings.
 - Remove your Claude or Deepgram key in Settings at any time.
 - Disconnect Gmail in Settings, which also asks Google to revoke Shiki's access. You can also remove it from your Google Account at myaccount.google.com/permissions.
 - Uninstalling Shiki removes the app; your settings folder (`%LOCALAPPDATA%\Shiki`) can be deleted to remove everything it kept.

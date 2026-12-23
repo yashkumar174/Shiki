@@ -9,7 +9,7 @@ public sealed record Unlock(int Level, bool IsCat, string Id, string Name);
 
 /// <summary>What the person has done with Shiki, counted for the level tasks.</summary>
 public sealed record CatStats(int Files, int Requests, int Meetings, int TasksDone, int Streak, int Routines, int Remembered,
-    bool PhoneConnected, bool NameTaught);
+    bool PhoneConnected, bool Named);
 
 /// <summary>One task on the way to a level: "Convert 25 files", with how far along it is.</summary>
 public sealed record Quest(string Text, Func<CatStats, int> Have, int Need)
@@ -46,7 +46,7 @@ public static class CatLevel
         new(5, "Good listener", [Meetings(1), Ask(75)]),
         new(6, "Best friends", [Remember(3), Tasks(8)]),
         new(7, "Party time", [Files(30), new("Make a routine", s => s.Routines, 1), Ask(150)]),
-        new(8, "Sharp dresser", [Tasks(15), Streak(3), new("Teach the cat its name", s => s.NameTaught ? 1 : 0, 1)]),
+        new(8, "Sharp dresser", [Tasks(15), Streak(3), new("Give the cat a name of your own", s => s.Named ? 1 : 0, 1)]),
         new(9, "Homebody", [Files(60), Meetings(3), Ask(300)]),
         new(10, "Royalty", [new("Connect your phone", s => s.PhoneConnected ? 1 : 0, 1), Streak(5), Ask(500)]),
         new(11, "Sunbeam", [Files(120), Tasks(30), Remember(10)]),

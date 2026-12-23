@@ -52,7 +52,7 @@ public sealed class Settings
     public double AiSpentUsd { get; set; }
     public int AiRequests { get; set; }
     /// <summary>Global shortcut that opens the ask bubble already listening.</summary>
-    public string TalkHotkey { get; set; } = "Ctrl+Alt+V";
+    public string TalkHotkey { get; set; } = "Alt+V";
     /// <summary>Paw to ask: swipe the cat's paw around something on screen and ask about it.</summary>
     public string PawHotkey { get; set; } = "Ctrl+Alt+P";
     /// <summary>"What's this error?": the cat looks at the window in front and explains it.</summary>
@@ -84,6 +84,8 @@ public sealed class Settings
     public bool Quips { get; set; }
     /// <summary>From 2.70 Shiki keeps quiet unless it matters: set once the chatty extras were switched off (they can be switched on again).</summary>
     public bool QuietNow { get; set; }
+    /// <summary>Notes for everything that finishes too, not just what needs the person.</summary>
+    public bool AllNotes { get; set; }
     /// <summary>Hide card numbers, Aadhaar, PAN, passwords and keys in text before it goes to Claude.</summary>
     public bool PrivacyGuard { get; set; } = true;
     /// <summary>Keep a private index of what's inside documents, so they can be found by their words.</summary>
@@ -96,8 +98,6 @@ public sealed class Settings
     public string CatLife { get; set; } = "calm";
     /// <summary>Speech to text for commands: "whisper" (on this PC), "deepgram", or "wispr" (Wispr Flow, once its API is open).</summary>
     public string VoiceEngine { get; set; } = "whisper";
-    /// <summary>Who checks speech for the wake word: "whisper" (on this PC) or "deepgram" (speech bursts only).</summary>
-    public string WakeEngine { get; set; } = "whisper";
     /// <summary>Seconds of audio sent to Deepgram so far.</summary>
     public double DeepgramSeconds { get; set; }
     /// <summary>After a spoken request, listen for "yes" or "no" when the cat shows a plan.</summary>
@@ -121,20 +121,8 @@ public sealed class Settings
     public bool KeepVoiceClips { get; set; } = true;
     /// <summary>Everyday sends and reminders ("WhatsApp Mummy that…", "remind me at 5…") worked out on this PC, without Claude.</summary>
     public bool QuickPath { get; set; } = true;
-    /// <summary>The first "Hey Sky" of the day, on its own, brings the day's briefing (meetings, email that matters, tasks).</summary>
-    public bool BriefingOnWake { get; set; } = true;
-    /// <summary>When "Hey Sky" was last heard (the first of the day brings the briefing).</summary>
-    public DateTime? LastWake { get; set; }
     /// <summary>After a spoken request and the cat's reply, keep listening this many seconds for the next one (0: off).</summary>
     public int FollowUpSeconds { get; set; } = 8;
-    /// <summary>Listen all the time (on this PC) for "Hey &lt;cat name&gt;".</summary>
-    public bool WakeWord { get; set; }
-    /// <summary>How Whisper wrote "Hey &lt;cat name&gt;" when the person taught it, e.g. "hey lottie".</summary>
-    public System.Collections.Generic.List<string> WakeVariants { get; set; } = [];
-    /// <summary>Only the owner's voice wakes the cat (needs the voiceprint from teaching it its name).</summary>
-    public bool VoiceLock { get; set; } = true;
-    /// <summary>How alike the voice must be: "relaxed", "normal" or "strict".</summary>
-    public string VoiceLockLevel { get; set; } = "normal";
     /// <summary>What the person speaks: "en", or "hi-en" (Hindi, English and Hinglish).</summary>
     public string SpeechLanguage { get; set; } = "en";
     /// <summary>How dictated Hindi is typed: "devanagari" (हिंदी) or "roman" (Hinglish, as on WhatsApp).</summary>

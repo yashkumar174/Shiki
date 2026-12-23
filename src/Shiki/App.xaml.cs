@@ -260,17 +260,23 @@ public partial class App : Application
 
         JobRunner.JobStarted += job => Dispatcher.BeginInvoke(() =>
         {
-            ToastHost.Show(new ToastWindow(job));
+            _jobs.Add(job);
+            // It gets on with it: a card only when it needs you (or every note is wanted).
+            if (ToastHost.Everything) ToastHost.Show(new ToastWindow(job));
             _buddy?.SetBusy(JobRunner.ActiveCount);
             ReactToSize(job.Inputs);
         });
         JobRunner.JobFinished += job => Dispatcher.BeginInvoke(() =>
         {
+            _jobs.Remove(job);
             _buddy?.SetBusy(JobRunner.ActiveCount);
+            if (!ToastHost.Everything && ToastWindow.Matters(job.State, job.Link != null, job.Outputs.Count > 0, job.Note != null)) ToastHost.Show(new ToastWindow(job));
+            if (job.State == JobState.Done && job.Outputs.Count > 0) _lastMade = (job.Outputs, DateTime.Now);
             if (job.State == JobState.Failed) History.Add(job);
             if (job.State != JobState.Done) return;
             bool milestone = RecordStats(job);
             History.Add(job);
+            if (_handsFree is { } swinging) swinging.Flash("Done");
             if (milestone) _buddy?.Party();
             else _buddy?.Celebrate();
             CheckLevel();
@@ -480,10 +486,6 @@ public partial class App : Application
                 // Dev aid: a stereo WAV (left you, right them) goes through the meeting notes as if it were a call.
                 EnterBuddyMode();
                 _ = MeetingTest(args[1]);
-                break;
-            case "voice-test" when args.Length >= 3:
-                // Dev aid: learn a voice from the first WAV(s) after "learn", then say how alike each other WAV is.
-                _ = VoiceTest(args[1..]);
                 break;
             case "speak-file" when args.Length >= 3:
                 // Dev aid: the cat's voice into a WAV file instead of the speakers ("speak-file out.wav voice-id text…").
@@ -759,13 +761,6 @@ public partial class App : Application
                 DashboardWindow.SaveElement((FrameworkElement)settingsShot.Content, 640, args[1]);
                 settingsShot.Close();
                 break;
-            case "snapshot-teach" when args.Length == 2:
-                // Dev aid: the teach-your-cat page drawn off screen.
-                EnterBuddyMode();
-                var teach = new WakeSetupWindow(CatName, _settings.WakeVariants, _settings.WakeWord, (_, _, _) => { });
-                DashboardWindow.SaveElement((FrameworkElement)teach.Content, teach.Width, args[1]);
-                teach.Close();
-                break;
             case "snapshot-meeting" when args.Length == 3:
                 // Dev aid: one meeting's page, drawn off screen.
                 EnterBuddyMode();
@@ -942,17 +937,6 @@ public partial class App : Application
                 EnterBuddyMode();
                 ShowAskBubble(args.Length > 1 ? string.Join(" ", args[1..]) : null);
                 break;
-            case "teach":
-                // Meet your cat: name it and teach it "Hey <name>".
-                EnterBuddyMode();
-                TeachName();
-                break;
-            case "wake-file" when args.Length == 2:
-                // (With a voiceprint learned, the log also says how alike the voice is.)
-                // Dev aid: does this recording (WAV) wake the cat? The answer goes to the log.
-                EnterBuddyMode();
-                _ = WakeFile(args[1]);
-                break;
             case "voice-phrases":
                 // Dev aid: how a few phrases are taken (goodbye, yes, no, or a request); answers go to the log.
                 foreach (var phrase in new[] { "Thanks.", "Thank you, Sky.", "That's all.", "No, that's it.", "Stop listening.", "Thanks, now compress it.",
@@ -1088,16 +1072,14 @@ public partial class App : Application
         bool visible = _buddy?.IsVisible ?? false;
         // Just what you'd reach for from the cat itself; the tools are on the dashboard and their keys,
         // and how the cat looks and moves is in Settings.
-        _menu = new BroMenu(anchorPx, $"Drop files on me, or say \"Hey {CatName}\" and ask.",
+        _menu = new BroMenu(anchorPx, $"Drop files on me, press {_settings.TalkHotkey} and talk, or click me three times and I'll keep listening.",
         [
+            .. Lately(),
             new MenuEntry("\uE8BD", $"Ask {CatName}…", () => ShowAskBubble()),
             new MenuEntry("\uE80F", "Open Shiki", () => ShowDashboard()),
             new MenuEntry("\uE8E5", "Convert files…", PickFiles),
             null,
             new MenuEntry("\uE720", $"Hands-free ({_settings.HandsFreeHotkey})", ToggleHandsFree, () => _handsFree != null),
-            _settings.WakeVariants.Count > 0
-                ? new MenuEntry("\uE720", $"Listen for \"Hey {CatName}\"", ToggleWake, () => _settings.WakeWord)
-                : new MenuEntry("\uE720", $"Teach me my name…", TeachName),
             .. (_meeting != null ? [new MenuEntry("\uE8F2", "Stop meeting notes", ToggleNotes)] : Array.Empty<object?>()),
             new MenuEntry(visible ? "\uE7B3" : "\uE890", visible ? "Hide the cat" : "Show the cat", () => SetBuddyVisible(!visible)),
             null,
@@ -1106,6 +1088,26 @@ public partial class App : Application
         ], CatSprites.Head(Skin), Skin.Name, StatsLine());
         _menu.Closed += (_, _) => _menu = null;
         _menu.Show();
+    }
+
+    // What's being made now, and what was made last: in the cat's menu, since no card pops up for it.
+    readonly List<Job> _jobs = [];
+    (IReadOnlyList<string> Files, DateTime At)? _lastMade;
+    string? _updateReady;
+
+    /// <summary>The top of the cat's menu, only when there's something: stop a job, open what was just made, restart to update.</summary>
+    List<object?> Lately()
+    {
+        static string Cut(string s) => s.Length > 34 ? s[..33] + "…" : s;
+        var lately = new List<object?>();
+        foreach (var job in _jobs.Take(2)) lately.Add(new MenuEntry("\uE71A", $"Stop: {Cut(job.Title)}{(job.Progress > 0.001 ? $" ({job.Progress:P0})" : "")}", () => job.Cancel.Cancel()));
+        if (_lastMade is { } made && DateTime.Now - made.At < TimeSpan.FromMinutes(30) && made.Files.All(p => File.Exists(p) || Directory.Exists(p)))
+            lately.Add(made.Files.Count == 1
+                ? new MenuEntry("\uE8E5", $"Open {Cut(Path.GetFileName(made.Files[0]))}", () => OpenFile(made.Files[0]))
+                : new MenuEntry("\uE8B7", $"Show the {made.Files.Count} new files", () => ExplorerReveal.Show(made.Files)));
+        if (_updateReady is { } version) lately.Add(new MenuEntry("\uE777", $"Restart to update to {version}", Updater.RestartNow));
+        if (lately.Count > 0) lately.Add(null);
+        return lately;
     }
 
     // ---- The cat's tally ----
@@ -1205,7 +1207,7 @@ public partial class App : Application
 
     /// <summary>What's been done with Shiki, for the level tasks.</summary>
     CatStats Stats() => new(_settings.FilesDone, _settings.AiRequests, MeetingStore.All().Count, Todos.All.Count(t => t.Done), History.Streak(),
-        Routines.All.Count, Preferences.All.Count, (Core.Phone.PhoneLink.Current?.Phones.Count ?? 0) > 0, _settings.WakeVariants.Count > 0);
+        Routines.All.Count, Preferences.All.Count, (Core.Phone.PhoneLink.Current?.Phones.Count ?? 0) > 0, _settings.CatNames.Count > 0);
 
     /// <summary>The level reached (kept), plus any next levels whose tasks are now all done.</summary>
     int Level() => CatLevel.LevelNow(Stats(), _settings.CatLevel > 0 ? _settings.CatLevel : CatLevel.LevelFor(Points()));
@@ -1314,10 +1316,10 @@ public partial class App : Application
                 new SettingSwitch("Offer to take notes when a call starts", "Zoom, Teams, Meet in a browser and other calling apps. Asks once per call.", () => _settings.OfferNotes, () => { _settings.OfferNotes = !_settings.OfferNotes; _settings.Save(); }, "meetings"),
                 new SettingSwitch("Send to people I know after a countdown", "A WhatsApp or email to someone you've written to before goes after 5 seconds (say \"stop\" or press Stop) instead of asking first. New people still get a card.", () => _settings.CountdownSends, () => { _settings.CountdownSends = !_settings.CountdownSends; _settings.Save(); }, "sending"),
                 new SettingSwitch("Quick sends and reminders", "\"WhatsApp Mummy that I'm on my way\", \"email this to me\", \"remind me at 5 to call the bank\": done in a second on this PC, without waiting for Claude. Anything unclear still goes to Claude.", () => _settings.QuickPath, () => { _settings.QuickPath = !_settings.QuickPath; _settings.Save(); }, "sending"),
-                new SettingSwitch("Morning briefing", $"The first \"Hey {CatName}\" of the day (after 4 am), said on its own, tells you today's meetings, the emails that matter and tasks due. Say \"brief me\" or \"good morning\" any time for it.", () => _settings.BriefingOnWake, () => { _settings.BriefingOnWake = !_settings.BriefingOnWake; _settings.Save(); }, "day"),
+                new SettingSwitch("Show every note", $"Off, {CatName} shows a card only when it needs an answer, something went wrong or a reminder is due. On, also for whatever is finished: converted, copied, saved, updated.", () => _settings.AllNotes, () => { _settings.AllNotes = !_settings.AllNotes; ToastHost.Everything = _settings.AllNotes; _settings.Save(); }),
                 new SettingSwitch("Keep my last 30 voice requests", "As sound files on this PC only (Shiki's data folder, voice-clips), so speech engines can be tested on your own voice. Nothing is uploaded by itself.", () => _settings.KeepVoiceClips, () => { _settings.KeepVoiceClips = !_settings.KeepVoiceClips; VoiceClips.On = _settings.KeepVoiceClips; _settings.Save(); }, "voiceadvanced"),
                 new SettingSwitch("Extra shortcuts", "A shortcut of its own for each tool (snip, record, paw, writing help…), as well as the Shiki key. Off, the Shiki key opens everything.", () => _settings.ExtraShortcuts == true, () => { _settings.ExtraShortcuts = _settings.ExtraShortcuts != true; _settings.Save(); BindHotkeys(quiet: false); }),
-                new SettingSwitch("Update by itself", "New versions come from Shiki's GitHub page: downloaded quietly, then a note offers to restart (or it goes in the next time Shiki closes).", () => _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); if (_settings.AutoUpdate) Updater.Start(); else Updater.Stop(); }),
+                new SettingSwitch("Update by itself", "New versions come from Shiki's GitHub page: downloaded quietly, and put in the next time Shiki closes (or from the cat's menu).", () => _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); if (_settings.AutoUpdate) Updater.Start(); else Updater.Stop(); }),
                 new SettingSwitch("Know my town", "From Windows' location, matched to the nearest town on this PC: only the town's name goes to Claude, so \"the cheapest flight to Goa\" starts from where you are. Or say \"I live in Jamshedpur\".", () => _settings.UseLocation, () => { _settings.UseLocation = !_settings.UseLocation; _settings.Save(); if (_settings.UseLocation) _ = Where.Refresh(); }),
                 new SettingSwitch("Remember how tasks were done", "When a website or app task goes well, the way there (the words of your request, the sites and apps, and button names, never what was typed) is kept on this PC, so the next one like it is quicker. Switching this off forgets them all.", () => _settings.RememberRoutes, () => { _settings.RememberRoutes = !_settings.RememberRoutes; Core.Ai.AgentRoutes.On = _settings.RememberRoutes; if (!_settings.RememberRoutes) Core.Ai.AgentRoutes.Forget(); _settings.Save(); }, "privacy"),
                 new SettingSwitch("Privacy guard", "Card numbers, Aadhaar and PAN numbers, passwords and keys in documents or copied text are hidden on this PC before anything goes to Claude.", () => _settings.PrivacyGuard, () => { _settings.PrivacyGuard = !_settings.PrivacyGuard; Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard; _settings.Save(); }, "privacy"),
@@ -1329,23 +1331,15 @@ public partial class App : Application
             new AiSetting(
                 CatName,
                 () => _settings.AiEnabled,
-                () => { _settings.AiEnabled = !_settings.AiEnabled; _settings.Save(); ApplyWake(); },
+                () => { _settings.AiEnabled = !_settings.AiEnabled; _settings.Save(); },
                 () => _settings.VoiceEngine,
-                engine => { _settings.VoiceEngine = engine; _settings.Save(); Speech.OnScribe = engine == "elevenlabs"; },
-                () => _settings.WakeEngine,
-                engine => { _settings.WakeEngine = engine; _settings.Save(); Speech.WakeOnDeepgram = engine == "deepgram"; },
+                engine => { _settings.VoiceEngine = engine; _settings.Save(); },
                 () => _settings.DeepgramSeconds < 1 ? "" : $"Deepgram so far: {_settings.DeepgramSeconds / 60:0.0} minutes of speech (about ${_settings.DeepgramSeconds / 60 * 0.0077:0.00} at Nova-3's streaming price).",
                 () => _settings.VoiceAnswers,
                 () => { _settings.VoiceAnswers = !_settings.VoiceAnswers; _settings.Save(); },
                 () => _settings.FollowUpSeconds,
                 seconds => { _settings.FollowUpSeconds = seconds; _settings.Save(); },
-                () => _settings.WakeWord && _settings.WakeVariants.Count > 0,
-                ToggleWake,
-                TeachName,
-                () => _settings.VoiceLock,
-                () => { _settings.VoiceLock = !_settings.VoiceLock; _settings.Save(); },
-                () => _settings.VoiceLockLevel,
-                level => { _settings.VoiceLockLevel = level; _settings.Save(); },
+                () => ShowDashboard(DashPage.Cats),
                 () => _settings.SpeechLanguage,
                 language => { _settings.SpeechLanguage = language; Speech.Language = language; _settings.Save(); },
                 () => _settings.HindiScript,
@@ -1362,7 +1356,8 @@ public partial class App : Application
                 () => _settings.DeepgramSpokenChars < 1 ? "" : $"Read aloud so far: {_settings.DeepgramSpokenChars:N0} characters (about ${_settings.DeepgramSpokenChars / 1000.0 * 0.03:0.00}).",
                 () => _settings.AiRequests == 0 ? "Nothing spent yet." : $"Spent so far: {AskView.Money(_settings.AiSpentUsd)} over {_settings.AiRequests:N0} requests.",
                 () => Process.Start(new ProcessStartInfo(AiLog.FilePath) { UseShellExecute = true }),
-                () => _settings.TalkHotkey),
+                () => _settings.TalkHotkey,
+                () => _settings.HandsFreeHotkey),
             new RoutineSetting(CatName, () => Routines.All, routine => RunRoutine(routine, spoken: false), name => Routines.Remove(name),
                 () => Preferences.All, fact => Preferences.Remove(fact), () => Habits.Rules, Habits.Stop),
             new GmailSetting(
@@ -1439,6 +1434,10 @@ public partial class App : Application
         _buddy.FilesDropped += (paths, center) => ShowWheel(FileList.Expand(paths), CatSpot(center));
         _buddy.MenuRequested += ShowMenu;
         _buddy.PickFilesRequested += PickFiles;
+        _buddy.HandsFreeRequested += ToggleHandsFree;
+        ToastHost.Everything = _settings.AllNotes;
+        // Nothing pops up for what went well: the cat shows it.
+        ToastHost.KeptQuiet += title => { if (_handsFree is { } swinging) swinging.Flash(title); else _buddy?.Celebrate(); };
         BesideCat.Cat = () => _handsFree is { } hanging ? (hanging.Area, new Vector(0, 1)) : _buddy is { IsVisible: true } b ? (b.BodyDip(), b.Away) : null;
         // The chat, the voice pill and the bar are by the cat too: notes keep clear of them (their windows have a see-through edge).
         static Rect Inner(Window w) => new(w.Left + 18, w.Top + 18, Math.Max(0, w.ActualWidth - 36), Math.Max(0, w.ActualHeight - 36));
@@ -1462,7 +1461,7 @@ public partial class App : Application
 
         _hotkeys = new Hotkeys();
         BindHotkeys(quiet: false);
-        ApplyWake();
+        ForgetVoiceprint();
         StartReminders();
         StartPhoneLink();
         StartBrowserBridge();
@@ -1482,7 +1481,7 @@ public partial class App : Application
     /// <summary>(Re)binds every shortcut from settings. Unless quiet, says which one another app owns.</summary>
     bool BindHotkeys(bool quiet)
     {
-        // The one Shiki key, always; each tool's own shortcut only when "Extra shortcuts" is on.
+        // The Shiki key, talking and hands-free, always; each tool's own shortcut only when "Extra shortcuts" is on.
         bool shiki = Bind(ref _shikiHotkeyId, _settings.ShikiHotkey, ShikiKey, quiet);
         bool hands = Bind(ref _handsFreeHotkeyId, _settings.HandsFreeHotkey, ToggleHandsFree, quiet);
         bool extra = _settings.ExtraShortcuts == true;
@@ -1492,7 +1491,7 @@ public partial class App : Application
         bool convert = Bind(ref _convertHotkeyId, If(_settings.ConvertHotkey), ConvertSelection, quiet) || !extra;
         bool record = Bind(ref _recordHotkeyId, If(_settings.RecordHotkey), StartRecording, quiet) || !extra;
         bool ask = Bind(ref _askHotkeyId, If(_settings.AskHotkey), () => ShowAskBubble(), quiet) || !extra;
-        bool talk = Bind(ref _talkHotkeyId, If(_settings.TalkHotkey), Talk, quiet) || !extra;
+        bool talk = Bind(ref _talkHotkeyId, _settings.TalkHotkey, Talk, quiet);
         bool paw = Bind(ref _pawHotkeyId, If(_settings.PawHotkey), () => StartPaw(), quiet) || !extra;
         bool error = Bind(ref _errorHotkeyId, If(_settings.ErrorHotkey), ExplainError, quiet) || !extra;
         bool notes = Bind(ref _notesHotkeyId, If(_settings.NotesHotkey), ToggleNotes, quiet) || !extra;
@@ -1585,8 +1584,7 @@ public partial class App : Application
                 SetAccessory = SetAccessory,
                 Chat = Chat,
                 Voice = Voice,
-                TeachName = TeachName,
-                NameTaught = () => _settings.WakeVariants.Count > 0,
+                HandsFree = ToggleHandsFree,
                 CatName = () => CatName,
                 OpenFile = OpenFile,
             });
@@ -1634,63 +1632,15 @@ public partial class App : Application
         }
     }
 
-    // ---- "Hey <cat name>" ----
-
-    WakeListener? _wake;
-    WakeSetupWindow? _teach;
-
-    /// <summary>Starts or stops the always-on listener to match settings (it needs Ask the cat, a key and a taught name).</summary>
-    void ApplyWake()
+    /// <summary>
+    /// "Hey &lt;name&gt;" is gone, and with it the need to know whose voice it was: the voiceprint an
+    /// earlier version kept, and the model that made it, go too.
+    /// </summary>
+    static void ForgetVoiceprint()
     {
-        Speech.WakeOnDeepgram = _settings.WakeEngine == "deepgram";
-        Speech.OnScribe = _settings.VoiceEngine == "elevenlabs";
-        bool want = (_settings.WakeWord || _handsFree != null) && _settings.AiEnabled && _settings.WakeVariants.Count > 0 && ClaudeKey.Exists;
-        if (want && _wake == null)
-        {
-            _wake = new WakeListener(() => CatName, () => _settings.WakeVariants,
-                // Hear nothing while the cat is already listening or thinking, while recording, or while being taught.
-                () => _recording != null || (_handsFree != null && !HandsFreeByName) || (_voice?.Active ?? false) || (_chat?.Busy ?? false) || (_teach?.Listening ?? false) || _dictation != null
-                    // While the cat talks it would hear itself, unless only the owner's voice can wake it.
-                    || ((_mouth?.Speaking ?? false) && !(_settings.VoiceLock && VoicePrint.HasPrint)),
-                () => _settings.VoiceLock && VoicePrint.HasPrint ? VoicePrint.Enough(_settings.VoiceLockLevel) : null);
-            _wake.Woke += OnWoke;
-            // "Hey Sky, …": show the bubble straight away, before the rest is written down.
-            _wake.Waking += () => { if (_voice is not { Active: true } && !Chat.Busy) { ShowVoicePill(); _buddy?.Act("purr"); } };
-            _wake.Start();
-            Speech.Whisper.KeepLoaded = true;
-            // Load the model now, so the first "Hey Sky" is as quick as the rest.
-            // With Deepgram, this also opens the connection, so the first check is as quick as the rest.
-            _ = System.Threading.Tasks.Task.Run(() => WakeListener.Recognize(new float[16000], CatName, default));
-        }
-        else if (!want && _wake != null)
-        {
-            _wake.Dispose();
-            _wake = null;
-            Speech.Whisper.KeepLoaded = false;
-        }
-    }
-
-    void ToggleWake()
-    {
-        _settings.WakeWord = !_settings.WakeWord;
-        _settings.Save();
-        if (_settings.WakeWord && _settings.WakeVariants.Count == 0) TeachName();
-        ApplyWake();
-    }
-
-    /// <summary>"Hey Latte": the bubble, listening. "Hey Latte, merge my PDFs": straight to the request.</summary>
-    void OnWoke(string after)
-    {
-        if (_voice is { Active: true } || Chat.Busy) return;
-        if (!ShowVoicePill()) return;
-        _buddy?.Act("purr");
-        // The first "Hey Sky" of the day, on its own: the day's briefing (then it listens as usual).
-        bool first = Briefing.FirstToday(_settings.LastWake, DateTime.Now);
-        _settings.LastWake = DateTime.Now;
-        _settings.Save();
-        if (first && _handsFree == null && _settings.BriefingOnWake && after.Length == 0) _ = Brief(spoken: true);
-        else if (after.Length == 0) _ = Voice.Listen();
-        else _ = Voice.Use(after);
+        foreach (var file in new[] { Path.Combine(Log.DataDir, "voiceprint.json"), Path.Combine(Log.DataDir, "models", "voxceleb_resnet34_LM.onnx") })
+            try { if (File.Exists(file)) File.Delete(file); }
+            catch (Exception ex) { Log.Error($"Couldn't remove {file}", ex); }
     }
 
     // How much of a reply is read aloud before "the rest is on screen" (more for the briefing).
@@ -1731,25 +1681,7 @@ public partial class App : Application
         if (!Voice.Active && !Chat.Busy) _ = Voice.Listen(followUp: true);
     }
 
-    /// <summary>Meet your cat: name it and say "Hey &lt;name&gt;" three times.</summary>
-    void TeachName()
-    {
-        _teach?.Close();
-        _teach = new WakeSetupWindow(CatName, _settings.WakeVariants, _settings.WakeWord, (name, learned, listen) =>
-        {
-            _settings.CatName = name;
-            _settings.CatNames[_settings.Cat] = name.Trim();
-            _settings.WakeVariants = learned;
-            _settings.WakeWord = listen;
-            _settings.Save();
-            AiLog.Write("named", $"{name}, wakes to: {string.Join(", ", learned)}");
-            ApplyWake();
-        });
-        _teach.Closed += (_, _) => _teach = null;
-        InDashboard(_teach);
-    }
-
-    /// <summary>The talk shortcut: the bubble, already listening. Pressed again, it stops and sends.</summary>
+    /// <summary>The talk shortcut: the small voice pill above the cat, listening. Pressed again, it stops and sends.</summary>
     void Talk()
     {
         Log.Info($"Talk shortcut ({(_voice is { Active: true } ? "sends what was heard" : "starts listening")})");
@@ -1759,8 +1691,7 @@ public partial class App : Application
             _voice.Finish();
             return;
         }
-        ShowAskBubble();
-        if (_bubble == null || Chat.Busy) return;
+        if (!ShowVoicePill() || Chat.Busy) return;
         // Held down: it listens through any pause and sends when the keys are let go.
         // A quick tap: it listens on its own and sends when you stop talking (or press again).
         var voice = Voice;
@@ -1805,9 +1736,6 @@ public partial class App : Application
         AiLog.Write("named", $"{skin.Name} is now called {CatsPage.NameOf(skin, _settings)}");
         if (!onDesktop || before == CatName) return;
         RefreshKeyTerms();
-        // "Hey <old name>" was what it learned: offer to teach the new one.
-        if (_settings.WakeWord && _settings.WakeVariants.Count > 0)
-            ToastHost.Show(ToastWindow.Message($"Now called {CatName}", $"Teach it \"Hey {CatName}\" so it wakes to its new name.", null, ("Teach it", TeachName)));
     }
 
     CatChat Chat => _chat ??= new CatChat(new CatHands
@@ -1860,7 +1788,7 @@ public partial class App : Application
     {
         _readingToast?.CloseAnimated();
         ToastWindow? toast = null;
-        toast = _readingToast = ToastWindow.Message($"Reading {title} aloud", $"Say \"Hey {CatName}, stop\" or press Stop.", null,
+        toast = _readingToast = ToastWindow.Message($"Reading {title} aloud", $"Press Stop, or {_settings.TalkHotkey}, when you've heard enough.", null,
             ("Stop", () => { _mouth?.Stop(); toast!.CloseAnimated(); }));
         ToastHost.Show(toast);
         Dispatcher.BeginInvoke(async () =>
@@ -2134,15 +2062,20 @@ public partial class App : Application
     void SayResult(string summary, bool worked)
     {
         if (_bubble is { IsVisible: true } || _dashboard is { IsVisible: true, IsActive: true }) return;
+        bool tells = !worked || Informs(summary);
         if (_handsFree is { } hanging)
         {
-            hanging.Say(FirstWords(summary), worked);
+            if (tells) hanging.Say(FirstWords(summary), worked);
+            else hanging.Flash("Done");
             return;
         }
         ToastWindow? toast = null;
         toast = ToastWindow.Message(worked ? "Done" : "Couldn't finish that", FirstWords(summary), null, ("See it all", () => { toast!.CloseAnimated(); ShowAskBubble(); }));
-        ToastHost.Show(toast);
+        ToastHost.Show(toast, tells ? Note.NeedsYou : Note.Finished);
     }
+
+    /// <summary>Something worth reading (a price, a time, a booking number, a question), not only "it's done".</summary>
+    internal static bool Informs(string summary) => System.Text.RegularExpressions.Regex.IsMatch(FirstWords(summary), @"[\d₹$€£?]|https?:");
 
     /// <summary>The first sentence of an answer, without its layout, at most a couple of lines.</summary>
     internal static string FirstWords(string text)
@@ -2194,7 +2127,7 @@ public partial class App : Application
                 summary = CatChat.Explain(ex).Message ?? "Stopped.";
             }
             _agent = null;
-            pill.Close();
+            pill.Leave();
             _agentPill = null;
             _buddy?.Listening(false);
             _settings.AiSpentUsd += agent.Cost;
@@ -2246,7 +2179,7 @@ public partial class App : Application
                 summary = CatChat.Explain(ex).Message ?? "Stopped.";
             }
             _webAgent = null;
-            pill.Close();
+            pill.Leave();
             _agentPill = null;
             _buddy?.Listening(false);
             _settings.AiSpentUsd += agent.Cost;
@@ -2281,14 +2214,15 @@ public partial class App : Application
         Exit += (_, _) => { if (chat.Items.Count > 0) ChatStore.Save(chat.Snapshot()); };
     }
 
-    /// <summary>A new version is downloaded: a note with Restart now (otherwise it goes in when Shiki next closes).</summary>
+    /// <summary>A new version is downloaded: a note with Restart now (only when every note is wanted; it's in the cat's menu, and goes in by itself when Shiki next closes).</summary>
     void OfferUpdate(string version)
     {
+        _updateReady = version;
         ToastWindow? toast = null;
         toast = ToastWindow.Message($"Shiki {version} is ready", "The new version is downloaded. Restart now, or it goes in by itself the next time Shiki closes.", null,
             ("Restart now", () => { toast!.CloseAnimated(); Updater.RestartNow(); }),
             ("Later", () => toast!.CloseAnimated()));
-        ToastHost.Show(toast);
+        ToastHost.Show(toast, Note.Finished);
         AiLog.Write("update", $"{version} downloaded");
     }
 
@@ -2415,7 +2349,7 @@ public partial class App : Application
         "Welcome back. I kept your files warm.",
         "Oh, you're back. I was definitely not asleep.",
         "Back! Nothing got lost while you were away.",
-        "Hi again. Need anything? Just say my name.",
+        "Hi again. Need anything? Click me three times.",
     ];
 
     /// <summary>Coming back to the PC: tasks for today, a word at night, or (now and then) a hello.</summary>
@@ -2963,7 +2897,7 @@ public partial class App : Application
     Speaker? _mouth;
     int _spokenChars;
 
-    /// <summary>Reads replies aloud; the cat's mouth moves while it does, and the wake word waits.</summary>
+    /// <summary>Reads replies aloud; the cat's mouth moves while it does, </summary>
     Speaker Mouth
     {
         get
@@ -3420,7 +3354,7 @@ public partial class App : Application
                 else
                 {
                     StartNotes();
-                    Chat.Say(new CatDid("\uE8F2", $"Taking notes. Say \"Hey {CatName}, stop notes\" when the meeting's over."));
+                    Chat.Say(new CatDid("\uE8F2", $"Taking notes. Say \"stop notes\" when the meeting's over."));
                 }
             };
         }
@@ -3444,7 +3378,7 @@ public partial class App : Application
                 Chat.Say(new CatDid("\uE734", "Marked."));
             };
         }
-        // Hearing the wake word already cut the reading off; these just say so.
+        // Starting to talk already cut the reading off; these just say so.
         if (words is "stop" or "stop reading" or "stop talking" or "be quiet" or "quiet" or "shush" or "stop it" or "thats enough" or "enough")
         {
             _mouth?.Stop();
@@ -3752,7 +3686,7 @@ public partial class App : Application
     VoicePill? _voicePill;
 
     /// <summary>
-    /// "Hey Sky": the small voice pill above the cat (or the chat, if it's already open, or if the
+    /// Talking: the small voice pill above the cat (or the chat, if it's already open, or if the
     /// cat still needs setting up). False when there's nowhere to talk to it.
     /// </summary>
     bool ShowVoicePill()
@@ -3802,14 +3736,14 @@ public partial class App : Application
     /// <summary>Just above the cat (in screen units), or the bottom right when it's hidden.</summary>
     Point BubbleSpot(Point? at)
     {
-        double scale = NativeMethods.SystemScale;
         var area = SystemParameters.WorkArea;
         if (at is { } given) return given;
         if (_buddy is not { IsVisible: true } cat) return new Point(area.Right - 260, area.Bottom - 8);
         // The bubble grows up from its bottom centre: above the cat on the bottom edge; beside or
         // below it on the other edges, with room for a full-size bubble.
-        if (cat.Edge == CatEdge.Bottom) return new Point(cat.WheelSpotPx(0).X / scale, cat.WheelSpotPx(0).Y / scale);
-        var spot = CatWindow.Beside(cat.BodyDip(), cat.Away, new Size(440, 640), 12);
+        var body = cat.BodyDip();
+        if (cat.Edge == CatEdge.Bottom) return new Point(body.X + body.Width / 2, body.Top - Thought.Room);
+        var spot = CatWindow.Beside(body, cat.Away, new Size(440, 640), Thought.Room);
         return new Point(spot.X + 220, Math.Min(area.Bottom - 8, spot.Y + 640));
     }
 
@@ -3841,7 +3775,7 @@ public partial class App : Application
             _bubble = new AskBubble(Chat, Voice, palette, CatName, CatSprites.Head(Skin), OpenFile, () => ShowDashboard(DashPage.Ask), from);
             _bubble.Closed += (_, _) => _bubble = null;
             if (hidden) _bubble.Opacity = 0;
-            if (_handsFree is { } hanging) _bubble.HangAt(new Point(hanging.Area.X + hanging.Area.Width / 2, hanging.Area.Bottom + 8));
+            if (_handsFree is { } hanging) _bubble.HangAt(new Point(hanging.Area.X + hanging.Area.Width / 2, hanging.Area.Bottom + Thought.Room));
             else _bubble.Place(BubbleSpot(at));
             _bubble.Show();
             _buddy?.Notice(true);
@@ -3882,30 +3816,6 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Error("meeting-test failed", ex);
-        }
-    }
-
-    async System.Threading.Tasks.Task VoiceTest(string[] files)
-    {
-        try
-        {
-            await VoicePrint.Prepare(null, default);
-            int split = Array.IndexOf(files, "then");
-            var learn = files[..split].Select(ReadWav).ToArray();
-            var watch = Stopwatch.StartNew();
-            VoicePrint.Enroll(learn);
-            Log.Info($"voice-test: learned from {learn.Length} in {watch.ElapsedMilliseconds} ms");
-            foreach (var file in files[(split + 1)..])
-            {
-                watch.Restart();
-                var likeness = VoicePrint.Likeness(ReadWav(file));
-                Log.Info($"voice-test: {Path.GetFileName(file)} likeness {likeness:0.000} ({watch.ElapsedMilliseconds} ms)");
-            }
-            VoicePrint.Forget();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("voice-test failed", ex);
         }
     }
 
@@ -4008,28 +3918,6 @@ public partial class App : Application
             }
             catch (Exception ex) { Log.Info($"scribe-lang-test live {language ?? "auto"}: error {ex.Message}"); }
         }
-    }
-
-    async System.Threading.Tasks.Task WakeFile(string wav)
-    {
-        string text;
-        var watch = Stopwatch.StartNew();
-        try
-        {
-            var samples = ReadWav(wav);
-            text = await WakeListener.Recognize(samples, CatName, default);
-            var (quickHit, quickRest) = WakeMatcher.Match(text, CatName, _settings.WakeVariants);
-            if (quickHit && quickRest.Length > 0)
-                Log.Info($"wake-file: request after the name, in full: {await WakeListener.RequestAfterName(samples, CatName, _settings.WakeVariants, quickRest, default)} ({watch.ElapsedMilliseconds} ms in all)");
-        }
-        catch (Exception ex)
-        {
-            Log.Error("wake-file failed", ex);
-            return;
-        }
-        var (hit, after) = WakeMatcher.Match(text, CatName, _settings.WakeVariants);
-        if (VoicePrint.Likeness(ReadWav(wav)) is { } likeness) Log.Info($"wake-file: voice likeness {likeness:0.00} (needs {VoicePrint.Enough(_settings.VoiceLockLevel):0.00})");
-        Log.Info($"wake-file: heard \"{text}\" -> {(hit ? $"wakes, then \"{after}\"" : "no wake")} in {watch.ElapsedMilliseconds} ms");
     }
 
     async System.Threading.Tasks.Task HearFile(string wav)
@@ -4182,7 +4070,8 @@ public partial class App : Application
             ("Convert…", () => { toast!.CloseAnimated(); ShowWheel([file], centre); }),
             ("Play", () => { toast!.CloseAnimated(); OpenFile(file); }),
             ("All recordings", () => { toast!.CloseAnimated(); ShowDashboard(DashPage.Recordings); }));
-        ToastHost.Show(toast);
+        ToastHost.Show(toast, Note.Finished);
+        _lastMade = ([file], DateTime.Now);
         if (_chat != null) Chat.Say(new CatDid("\uE714", $"Saved your screen recording: {name}. It's on the Recordings page."));
         _dashboard?.RecordingsChanged();
     }
@@ -4210,7 +4099,7 @@ public partial class App : Application
             ("Copy RGB", () => { if (TrySetClipboard(rgb)) toast!.SetMessage($"Copied {rgb}"); }),
             ("Copy HSL", () => { if (TrySetClipboard(hsl)) toast!.SetMessage($"Copied {hsl}"); }),
             ("Pick again", () => { toast!.CloseAnimated(); StartColourPicker(); }));
-        ToastHost.Show(toast);
+        ToastHost.Show(toast, copied ? Note.Finished : Note.NeedsYou);
     }
 
     static bool TrySetClipboard(string text)
@@ -4293,7 +4182,8 @@ public partial class App : Application
         var folder = job.Saved.Count > 0 ? Path.GetDirectoryName(job.Saved[^1]) : null;
         ToastHost.Show(ToastWindow.Message($"{what} from {phone}", line, null,
             ("Open folder", () => { if (folder != null) OpenFolder(folder); }),
-            ("See them", () => ShowDashboard(DashPage.Phone))));
+            ("See them", () => ShowDashboard(DashPage.Phone))), job.Failed > 0 || job.Smaller.Count > 0 ? Note.NeedsYou : Note.Finished);
+        if (job.Saved.Count > 0) _lastMade = (job.Saved.ToList(), DateTime.Now);
         _dashboard?.PhoneFilesChanged();
     }
 

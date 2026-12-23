@@ -460,7 +460,17 @@ public static class CatSprites
         }
     }
 
-    static BitmapSource Render(char[][] grid, CatSkin skin)
+    /// <summary>The cat with its markings and what it wears, as letters, before any pose.</summary>
+    internal static char[][] Plain(CatSkin skin)
+    {
+        var grid = Body.Select(r => r.ToCharArray()).ToArray();
+        Apply(grid, skin.Markings);
+        return grid;
+    }
+
+    static BitmapSource Render(char[][] grid, CatSkin skin) => Render(grid, skin.Palette);
+
+    internal static BitmapSource Render(char[][] grid, Dictionary<char, Color> palette)
     {
         int h = grid.Length, w = grid[0].Length;
         var pixels = new byte[w * h * 4];
@@ -468,7 +478,7 @@ public static class CatSprites
             for (int x = 0; x < w; x++)
             {
                 char ch = grid[y][x];
-                if (ch == '.' || !skin.Palette.TryGetValue(ch, out var color)) continue;
+                if (ch == '.' || !palette.TryGetValue(ch, out var color)) continue;
                 int i = (y * w + x) * 4;
                 pixels[i] = color.B;
                 pixels[i + 1] = color.G;

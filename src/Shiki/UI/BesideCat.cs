@@ -16,12 +16,13 @@ public static class BesideCat
 {
     const double Gap = 6;
 
-    sealed class Popup(Window window, double pad, int rank, int order)
+    sealed class Popup(Window window, double pad, int rank, int order, Thought? thought)
     {
         public Window Window => window;
         public double Pad => pad;
         public int Rank => rank;
         public int Order => order;
+        public Thought? Thought => thought;
         public bool Placed;
         public Rect Spot;
     }
@@ -42,10 +43,11 @@ public static class BesideCat
     /// <summary>Keeps this window beside the cat until it closes.</summary>
     /// <param name="pad">The see-through margin around its card (for the shadow).</param>
     /// <param name="rank">Lower sits nearer the cat.</param>
-    public static void Add(Window window, double pad, int rank)
+    /// <param name="thought">It comes out of the cat like a thought, once it has its place.</param>
+    public static void Add(Window window, double pad, int rank, Thought? thought = null)
     {
         if (_open.Any(p => p.Window == window)) return;
-        _open.Add(new Popup(window, pad, rank, _orders++));
+        _open.Add(new Popup(window, pad, rank, _orders++, thought));
         window.Closed += (_, _) => Remove(window);
         window.SizeChanged += (_, _) => Arrange();
         window.IsVisibleChanged += (_, _) => Arrange();
@@ -56,6 +58,7 @@ public static class BesideCat
     /// <summary>It goes its own way from now on (dragged somewhere by the person).</summary>
     public static void Remove(Window window)
     {
+        foreach (var p in _open.Where(p => p.Window == window)) p.Thought?.Drop();
         if (_open.RemoveAll(p => p.Window == window) > 0) Arrange();
         if (_open.Count == 0) _follow.Stop();
     }
@@ -83,19 +86,31 @@ public static class BesideCat
     {
         var shown = _open.Where(p => p.Window.IsVisible && p.Window.ActualHeight > p.Pad * 2 && p.Window.ActualWidth > p.Pad * 2).OrderBy(p => p.Rank).ThenBy(p => p.Order).ToList();
         _last = State();
+        // Put away for now: the next time it shows, it comes out of the cat again.
+        foreach (var away_ in _open.Where(p => p.Placed && !shown.Contains(p)))
+        {
+            away_.Placed = false;
+            away_.Thought?.Drop();
+        }
         if (shown.Count == 0) return;
         var cat = Cat?.Invoke();
         var spots = Layout(SystemParameters.WorkArea, cat?.Body, cat?.Away ?? new Vector(0, -1), (Taken?.Invoke() ?? []).ToList(),
-            shown.Select(p => new Size(p.Window.ActualWidth - p.Pad * 2, p.Window.ActualHeight - p.Pad * 2)).ToList());
+            shown.Select(p => new Size(p.Window.ActualWidth - p.Pad * 2, p.Window.ActualHeight - p.Pad * 2)).ToList(), shown[0].Thought != null ? Thought.Room : Gap);
         for (int i = 0; i < shown.Count; i++)
         {
             var popup = shown[i];
-            if (popup.Placed && popup.Spot == spots[i]) continue;
+            if (popup.Placed && popup.Spot == spots[i])
+            {
+                popup.Thought?.Follow();
+                continue;
+            }
             // A real move glides; a card growing by a word or a line just stays where it belongs.
             bool far = Math.Abs(popup.Spot.X - spots[i].X) + Math.Abs(popup.Spot.Bottom - spots[i].Bottom) > 60;
             Move(popup.Window, spots[i].X - popup.Pad, spots[i].Y - popup.Pad, glide: popup.Placed && far && SystemParameters.ClientAreaAnimation);
+            bool first = !popup.Placed;
             popup.Placed = true;
             popup.Spot = spots[i];
+            if (first) popup.Thought?.Open();
         }
     }
 
@@ -117,8 +132,9 @@ public static class BesideCat
     /// <summary>
     /// A spot for each card (nearest the cat first): on the screen, clear of the cat, of what's
     /// taken and of each other, as near as it goes to where it would sit with nothing in the way.
+    /// The cat itself gets the wider gap (<paramref name="near"/>), for the puffs of a thought.
     /// </summary>
-    public static IReadOnlyList<Rect> Layout(Rect area, Rect? cat, Vector away, IReadOnlyList<Rect> taken, IReadOnlyList<Size> sizes)
+    public static IReadOnlyList<Rect> Layout(Rect area, Rect? cat, Vector away, IReadOnlyList<Rect> taken, IReadOnlyList<Size> sizes, double near = Gap)
     {
         var inside = Rect.Inflate(area, -8, -8);
         var blocked = new List<Rect>();
@@ -148,18 +164,19 @@ public static class BesideCat
             double X(double x) => Math.Clamp(x, inside.Left, inside.Right - w);
             double Y(double y) => Math.Clamp(y, inside.Top, inside.Bottom - h);
             // Where it would sit with nothing in the way.
-            double bx = away.X > 0 ? body.Right + Gap : away.X < 0 ? body.Left - Gap - w : cx - w / 2;
-            double by = away.Y < 0 ? body.Top - Gap - h : away.Y > 0 ? body.Bottom + Gap : cy - h / 2;
+            double bx = away.X > 0 ? body.Right + near : away.X < 0 ? body.Left - near - w : cx - w / 2;
+            double by = away.Y < 0 ? body.Top - near - h : away.Y > 0 ? body.Bottom + near : cy - h / 2;
             bx = X(bx);
             by = Y(by);
             var xs = new List<double> { bx };
             var ys = new List<double> { by };
             foreach (var b in blocked)
             {
-                xs.Add(X(b.Left - Gap - w));
-                xs.Add(X(b.Right + Gap));
-                ys.Add(Y(b.Top - Gap - h));
-                ys.Add(Y(b.Bottom + Gap));
+                double gap = b == body ? near : Gap;
+                xs.Add(X(b.Left - gap - w));
+                xs.Add(X(b.Right + gap));
+                ys.Add(Y(b.Top - gap - h));
+                ys.Add(Y(b.Bottom + gap));
             }
             Rect? best = null;
             double least = double.MaxValue;

@@ -144,7 +144,7 @@ public sealed class ShikiBar : Window
         };
         stack.Children.Add(_results);
 
-        Content = new Border
+        var card = new Border
         {
             Margin = new Thickness(Shadow),
             Background = DashKit.B(P.Card),
@@ -173,7 +173,9 @@ public sealed class ShikiBar : Window
         SizeChanged += (_, _) => { if (_bottom >= 0) Top = _bottom - ActualHeight; };
         Closing += (_, _) => _closing = true;
         Deactivated += (_, _) => { if (!_closing) Close(); };
-        Loaded += (_, _) => { _box.Focus(); Keyboard.Focus(_box); };
+        Content = card;
+        var thought = new Thought(this, card, Shadow);
+        Loaded += (_, _) => { thought.Open(wait: false); _box.Focus(); Keyboard.Focus(_box); };
     }
 
     /// <summary>Just above the cat (its bottom centre here), kept on the screen.</summary>

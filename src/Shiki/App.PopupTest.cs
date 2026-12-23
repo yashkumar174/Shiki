@@ -71,6 +71,21 @@ public partial class App
                             Check($"the first is right beside the cat ({where})", dx + dy < 16, $"{near}, {dx:0}+{dy:0} away");
                         }
                     }
+            // As a thought: room for the puffs between the cat and the first card.
+            foreach (var (name, body, away) in cats)
+            {
+                var at = BesideCat.Layout(area, body, away, [], [note, note], Thought.Room);
+                var sitting = away.Y < 0 ? new Rect(body.X, Math.Min(body.Y, area.Bottom - body.Height), body.Width, body.Height) : body;
+                var where = $"{area.Width}x{area.Height}, cat {name}";
+                var way = Thought.Path(sitting, at[0]);
+                Check($"a thought leaves room for its puffs ({where})", way != null && !Over(at[0], sitting) && !Over(at[0], at[1]) && at.All(area.Contains), $"{at[0]} for a cat at {sitting}");
+                if (way is not { } path) continue;
+                var puffs = Thought.Puffs(path.From, path.To);
+                Check($"three puffs, growing, clear of the card ({where})", puffs[0].Radius < puffs[1].Radius && puffs[1].Radius < puffs[2].Radius
+                    && puffs.All(b => !Over(new Rect(b.Middle.X - b.Radius, b.Middle.Y - b.Radius, b.Radius * 2, b.Radius * 2), at[0]))
+                    && Enumerable.Range(0, 2).All(i => (puffs[i + 1].Middle - puffs[i].Middle).Length > puffs[i].Radius + puffs[i + 1].Radius), string.Join(" ", puffs.Select(b => $"{b.Middle}r{b.Radius:0.0}")));
+            }
+            Check("no puffs to a card far away", Thought.Path(new Rect(0, 400, 96, 84), new Rect(700, 100, 316, 92)) == null);
             var corner = BesideCat.Layout(area, null, default, [], [note])[0];
             Check("no cat: bottom right", Math.Abs(corner.Right - (area.Right - 8)) < 1 && Math.Abs(corner.Bottom - (area.Bottom - 8)) < 2 + 6, corner.ToString());
         }
@@ -84,6 +99,51 @@ public partial class App
         Leaves("a third pushes out the oldest", [(false, false), (false, false), (false, false)], 0);
         Leaves("a job still going stays", [(false, true), (false, false), (false, false)], 1);
         Leaves("jobs all going stay", [(false, true), (false, true), (false, true), (false, true)]);
+
+        // ---- What shows at all ----
+        Check("a finished conversion shows nothing", !ToastWindow.Matters(JobState.Done, link: false, files: true, note: false) && !ToastWindow.Matters(JobState.Done, false, true, note: true));
+        Check("a running or stopped one neither", !ToastWindow.Matters(JobState.Running, false, false, false) && !ToastWindow.Matters(JobState.Canceled, false, false, true));
+        Check("a failed one does", ToastWindow.Matters(JobState.Failed, false, false, false));
+        Check("a link to use does", ToastWindow.Matters(JobState.Done, link: true, files: true, note: false));
+        Check("an answer without a file does", ToastWindow.Matters(JobState.Done, false, files: false, note: true));
+        foreach (var plain in new[] { "Drew a house with a red roof in Paint.", "Done, the report is in Notepad.", "Closed Spotify." }) Check($"\"{plain}\" needs no card", !Informs(plain));
+        foreach (var telling in new[] { "Booked seat 7A for ₹540.", "The cheapest flight is on Friday at 6:40.", "Which of the two do you want?" }) Check($"\"{telling}\" is shown", Informs(telling));
+        bool all = ToastHost.Everything;
+        string? kept = null;
+        void Kept(string title) => kept = title;
+        ToastHost.KeptQuiet += Kept;
+        ToastHost.Everything = false;
+        var quiet = ToastWindow.Brief("Copied");
+        ToastHost.Show(quiet, Note.Finished);
+        Check("something finished: no card, the cat is told", !quiet.IsVisible && kept == "Copied", kept);
+        ToastHost.Everything = true;
+        var shown = ToastWindow.Brief("Saved");
+        ToastHost.Show(shown, Note.Finished);
+        Check("every note wanted: it shows", shown.IsVisible && kept == "Copied");
+        shown.Close();
+        ToastHost.Everything = all;
+        ToastHost.KeptQuiet -= Kept;
+
+        // ---- Two clicks and three ----
+        var clicked = new CatWindow(new Settings());
+        int files = 0, hands = 0;
+        clicked.PickFilesRequested += () => files++;
+        clicked.HandsFreeRequested += () => hands++;
+        clicked.Clicked(2);
+        await Task.Delay(120);
+        clicked.Clicked(3);
+        clicked.Clicked(4);
+        await Task.Delay(System.Windows.Forms.SystemInformation.DoubleClickTime + 250);
+        Check("three clicks: hands-free, and no file window", hands == 1 && files == 0, $"{hands} hands-free, {files} files");
+        clicked.Clicked(2);
+        Check("two clicks wait a moment for a third", files == 0);
+        await Task.Delay(System.Windows.Forms.SystemInformation.DoubleClickTime + 250);
+        Check("then the file window", hands == 1 && files == 1, $"{hands} hands-free, {files} files");
+        clicked.Close();
+
+        // ---- Its name isn't part of the request ----
+        Check("the name comes off", Core.Voice.WakeMatcher.Match("Hey Mochi, merge my PDFs", "Mochi") == (true, "Merge my PDFs"));
+        Check("a request without it is left alone", !Core.Voice.WakeMatcher.Match("merge my PDFs", "Mochi").Hit && !Core.Voice.WakeMatcher.Match("hey there", "").Hit);
 
         // ---- When the person's step is done ----
         // At each second: seconds since they last did something (-1: nothing yet), address, scrolling. Gives the second it carries on at.
@@ -143,19 +203,22 @@ public partial class App
         static Rect At(Window w, double pad) => new(w.Left + pad, w.Top + pad, w.ActualWidth - pad * 2, w.ActualHeight - pad * 2);
         Rect p1 = At(pill, 12), n1 = At(second, ToastWindow.Pad);
         Check("the plain note made way", !first.IsVisible);
-        Check("the pill sits on the cat", Math.Abs(p1.Bottom - bodyNow.Top) < 10 && Math.Abs(p1.X + p1.Width / 2 - 48 - bodyNow.X) < 4, $"{p1} for a cat at {bodyNow}");
+        Check("the pill sits over the cat, a thought away", Math.Abs(p1.Bottom - bodyNow.Top + Thought.Room) < 3 && pill.Opacity > 0.9 && Math.Abs(p1.X + p1.Width / 2 - 48 - bodyNow.X) < 4, $"{p1} for a cat at {bodyNow}");
         Check("the note sits on the pill", Math.Abs(n1.Bottom - p1.Top) < 10 && second.Opacity > 0.9, $"{n1} over {p1}, opacity {second.Opacity:0.00}");
         // A question of the pill's makes it taller: the note moves up, nothing overlaps.
         _ = pill.Ask(new AgentQuestion("Pick a seat", true) { Handover = true, Again = true });
         await Task.Delay(500);
-        Check("a taller pill pushes the note up", !Over(At(pill, 12), At(second, ToastWindow.Pad)) && Math.Abs(At(pill, 12).Bottom - bodyNow.Top) < 10, $"{At(pill, 12)} and {At(second, ToastWindow.Pad)}");
+        Check("a taller pill pushes the note up", !Over(At(pill, 12), At(second, ToastWindow.Pad)) && Math.Abs(At(pill, 12).Bottom - bodyNow.Top + Thought.Room) < 3, $"{At(pill, 12)} and {At(second, ToastWindow.Pad)}");
         // The cat jumps to the left edge: they come along.
         (bodyNow, awayNow) = (new Rect(screen.Left, screen.Top + screen.Height * 0.4, 84, 96), new Vector(1, 0));
         await Task.Delay(1200);
-        Check("they follow the cat", At(pill, 12).Left - bodyNow.Right is > 0 and < 12 && At(second, ToastWindow.Pad).Left < 60 + bodyNow.Right && !Over(At(pill, 12), At(second, ToastWindow.Pad)), $"{At(pill, 12)} and {At(second, ToastWindow.Pad)} for a cat at {bodyNow}");
-        pill.Close();
+        Check("they follow the cat", Math.Abs(At(pill, 12).Left - bodyNow.Right - Thought.Room) < 3 && At(second, ToastWindow.Pad).Left < 60 + bodyNow.Right && !Over(At(pill, 12), At(second, ToastWindow.Pad)), $"{At(pill, 12)} and {At(second, ToastWindow.Pad)} for a cat at {bodyNow}");
+        int Trails() => Current.Windows.OfType<Window>().Count(w => w.Title == "Shiki thought" && w.IsVisible);
+        Check("puffs to the nearest card only", Trails() == 1, $"{Trails()}");
+        pill.Leave();
         second.CloseAnimated();
-        await Task.Delay(300);
+        await Task.Delay(700);
+        Check("both fold away, puffs too", !pill.IsVisible && !second.IsVisible && Trails() == 0, $"{Trails()} trails left");
         Log.Info($"popup-test: {ok} ok, {bad} failed");
     }
 
@@ -282,6 +345,31 @@ public partial class App
             Save("note", Take(ToastWindow.Message("Nothing to paste", "Copy a file, a picture or some text first.")), 344);
             Save("brief", Take(ToastWindow.Brief("Copied")), 344);
             Save("question", Take(ToastWindow.Message("A call started in Zoom", $"Want {CatName} to take notes? You'll get a summary and your tasks at the end.", null, ("Take notes", () => { }), ("Not this time", () => { }))), 344);
+            // As it looks by the cat: the puffs, then the card.
+            var scene = new Canvas { Width = 360, Height = 240 };
+            var callToast = ToastWindow.Message("A call started in Zoom", "Want me to take notes? You'll get a summary and your tasks at the end.", null, ("Take notes", () => { }), ("Not this time", () => { }));
+            var callCard = Take(callToast);
+            callCard.Width = 316;
+            callCard.Measure(new Size(344, 400));
+            var catAt = new Rect(160, 176, 60, 60);
+            double cardBottom = catAt.Top - Thought.Room;
+            Canvas.SetLeft(callCard, 8);
+            Canvas.SetTop(callCard, cardBottom + ToastWindow.Pad - callCard.DesiredSize.Height);
+            scene.Children.Add(callCard);
+            if (Thought.Path(catAt, new Rect(22, cardBottom - callCard.DesiredSize.Height + 28, 316, callCard.DesiredSize.Height - 28)) is { } way)
+                foreach (var (middle, radius) in Thought.Puffs(way.From, way.To))
+                {
+                    var puff = Thought.Puff(DashPalette.Now, radius);
+                    Canvas.SetLeft(puff, middle.X - radius);
+                    Canvas.SetTop(puff, middle.Y - radius);
+                    scene.Children.Add(puff);
+                }
+            var sitting_ = new Image { Source = CatSprites.Frame(Skin, CatPose.Idle), Width = 60, Height = 60 };
+            System.Windows.Media.RenderOptions.SetBitmapScalingMode(sitting_, System.Windows.Media.BitmapScalingMode.NearestNeighbor);
+            Canvas.SetLeft(sitting_, catAt.X);
+            Canvas.SetTop(sitting_, catAt.Y);
+            scene.Children.Add(sitting_);
+            Save("thought", scene, 360);
             Save("reminder", Take(ToastWindow.Message("Reminder: Call the bank about the new card", "", null, ("Done", () => { }), ("10 min", () => { }), ("An hour", () => { }), ("Tomorrow", () => { }))), 344);
             Save("result", Take(ToastWindow.Message("Done", FirstWords("Booked the 9:30 pm bus from Mumbai to Pune, seat 7A, for ₹540. The PNR is TEST123."), null, ("See it all", () => { }))), 344);
             Save("colour", Take(ToastWindow.Message("#5AB9FC copied", "rgb(90, 185, 252)   hsl(205, 96%, 67%)", System.Windows.Media.Color.FromRgb(0x5A, 0xB9, 0xFC), ("Copy RGB", () => { }), ("Copy HSL", () => { }), ("Pick again", () => { }))), 344);
@@ -302,10 +390,10 @@ public partial class App
             pill = Pill();
             _ = pill.Ask(new AgentQuestion("Book 2 tickets for the 6:40 pm show at PVR Phoenix, ₹540 in total?", true) { Again = true });
             Save("agent-question", Take(pill), 340);
-            var menu = new BroMenu(new Point(400, 700), $"Drop files on me, or say \"Hey {CatName}\" and ask.",
+            var menu = new BroMenu(new Point(400, 700), $"Drop files on me, or press {_settings.TalkHotkey} and ask.",
             [
                 new MenuEntry("\uE8BD", $"Ask {CatName}…", () => { }), new MenuEntry("\uE80F", "Open Shiki", () => { }), new MenuEntry("\uE8E5", "Convert files…", () => { }), null,
-                new MenuEntry("\uE720", $"Listen for \"Hey {CatName}\"", () => { }, () => true), new MenuEntry("\uE713", "Settings…", () => { }),
+                new MenuEntry("\uE720", $"Hands-free ({_settings.HandsFreeHotkey})", () => { }, () => true), new MenuEntry("\uE713", "Settings…", () => { }),
             ], CatSprites.Head(Skin), CatName, "142 files converted");
             Save("menu", menu.Picture(), 336);
             var wheel = new ConvertWheel(ConvertWheel.WheelMode.Click, new Point(400, 400), [Path.Combine(Path.GetTempPath(), "Photo.png")]);

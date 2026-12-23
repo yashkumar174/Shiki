@@ -1,5 +1,7 @@
 # Shiki: complete project handoff
 
+> **Since 2.74.0 the wake word ("Hey <name>"), the voiceprint and "Teach your cat its name" are gone.** Anything below about them is history. Talking is Alt+V (always bound) or hands-free (`App.HandsFree.cs`, `UI/HandsFreeCat.cs`, drawn by `UI/CatFine.cs`). Cards open through `UI/Thought.cs`; `ToastHost.Show(toast, Note.Finished)` stays quiet unless "Show every note" is on.
+
 *Written 24 October 2026 at version 2.38.0; updated 29 October 2026 at version 2.42.0, and on **11 November 2026 at version 2.50.3**. The 11 November update covers WhatsApp Web files, ElevenLabs Scribe, the Android and iPhone apps, the Night shift redesign (folder, pills, bento Home, Cats, Levels), cat names, the Phone gallery and the V3 ad. Read this first, then the README (every feature, in detail) and docs/ROADMAP.md. Both are included after this section in the PDF; the PDF itself was last made at 2.42.0.*
 
 ---

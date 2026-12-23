@@ -114,7 +114,7 @@ public sealed class QrWindow : Window
         File.WriteAllBytes(file, _png);
         ToastHost.Show(ToastWindow.Message("QR code saved", Path.GetFileName(file), null,
             ("Open", () => Launch(file, null)),
-            ("Show in folder", () => Launch("explorer.exe", $"/select,\"{file}\""))));
+            ("Show in folder", () => Launch("explorer.exe", $"/select,\"{file}\""))), Note.Finished);
         Close();
     }
 

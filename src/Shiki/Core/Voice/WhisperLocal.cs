@@ -28,7 +28,7 @@ public sealed class WhisperLocal(string file, long bytes, string size, string la
     WhisperFactory? _factory;
     Timer? _idle;
 
-    /// <summary>Keep the model in memory (the wake word is on, and loading it costs time on every check).</summary>
+    /// <summary>Keep the model in memory (hands-free is on, and loading it again and again costs time).</summary>
     public bool KeepLoaded { get; set; }
 
     public string Name => "Whisper (on this PC)";
