@@ -68,6 +68,15 @@ public partial class App
             case "paint":
                 await PaintTest();
                 break;
+            case "handsfree":
+                await HandsFreeTest();
+                break;
+            case "handsfree-pictures" when args.Length > 1:
+                HandsFreePictures(args[1]);
+                break;
+            case "notepad":
+                await NotepadTest();
+                break;
             case "strokes":
                 StrokesTest();
                 break;

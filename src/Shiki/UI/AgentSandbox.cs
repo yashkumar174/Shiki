@@ -190,7 +190,7 @@ public sealed class AgentSandbox : IAgentScreen
     public (int X, int Y) Cursor() => _cursor;
     public void Scroll(string direction, int amount, (int X, int Y)? at, string? modifiers) { }
 
-    public void Type(string text)
+    public System.Threading.Tasks.Task Type(string text, System.Threading.CancellationToken ct)
     {
         if (_focused != null)
         {
@@ -199,6 +199,7 @@ public sealed class AgentSandbox : IAgentScreen
             _focused.Tag = null;
         }
         Log.Info($"agent-sandbox: typed \"{text}\"");
+        return System.Threading.Tasks.Task.CompletedTask;
     }
 
     public void Key(string combo, int repeat)

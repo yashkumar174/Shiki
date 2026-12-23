@@ -40,8 +40,12 @@ Before text from documents, the clipboard or email is sent, Shiki's privacy guar
 - the sound of a meeting while you have asked for meeting notes, and what the PC plays while live captions are on;
 - the text of replies the cat reads aloud, when you choose a Deepgram voice.
 
+**Hands-free** (Ctrl+Alt+H): the microphone stays open while the cat hangs at the top of the screen. Silence and the wait between requests stay on your PC; when someone talks, what's said goes to the speech service you chose, as above. While the PC's speakers are playing something, that kind of listening is off and only the cat's name is listened for (Shiki looks at how loud the PC is, not at what plays).
+
+**YouTube**, when you ask for a video to play: the words to look for go to youtube.com, the same as searching there, and the video opens in your browser.
+
 **Google (Gmail)**, only after you connect Gmail in Settings:
-- Shiki uses the Gmail API with your permission to search, read, draft, send, archive and mark emails, only when you ask it to. An email is sent only after you see it in full and press "Do it".
+- Shiki uses the Gmail API with your permission to search, read, draft, send, archive and mark emails, only when you ask it to. An email is sent only after you've been shown it in full: you press "Do it", or, for someone you already write to, a countdown of a few seconds runs that you can cancel.
 - Google's sign-in happens on Google's own page; Shiki never sees your Google password. The access Google gives back is stored in Windows Credential Manager on your PC and is used only from your PC.
 - Email content is shown to you and, when you ask the cat about it, sent to Anthropic's Claude to answer your request. It is not stored by Shiki beyond the conversation, not sold, not used for advertising, and not used to train AI models. It is never transferred to the developer or anyone else.
 

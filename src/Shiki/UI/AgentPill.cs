@@ -122,6 +122,23 @@ public sealed class AgentPill : Window
         agent.Changed += () => _status.Text = agent.Status;
     }
 
+    /// <summary>
+    /// The cat's label says what it's doing (hands-free): this card is only there when it needs
+    /// something, a question answered or a word that it's paused.
+    /// </summary>
+    public bool Folded
+    {
+        get => _folded;
+        set { _folded = value; Fold(); }
+    }
+
+    bool _folded;
+
+    void Fold() => Card.Visibility = _folded && !Asking && !_paused ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Paused because the person is using the PC.</summary>
+    public bool IsPaused => _paused;
+
     /// <summary>The card itself (for a picture of it).</summary>
     public Border Card { get; }
 
@@ -141,6 +158,7 @@ public sealed class AgentPill : Window
         _yesNo.Visibility = question.Handover ? Visibility.Collapsed : Visibility.Visible;
         _question.Visibility = Visibility.Visible;
         _status.Visibility = Visibility.Collapsed;
+        Fold();
         if (question.Settled.CanBeCanceled) question.Settled.Register(() => Dispatcher.BeginInvoke(() => { if (_answer == answer) Answer(true); }));
         if (!question.Again) System.Media.SystemSounds.Asterisk.Play();
         return answer.Task;
@@ -159,6 +177,7 @@ public sealed class AgentPill : Window
         if (!_paused) _status.Visibility = Visibility.Visible;
         _answer?.TrySetResult(yes);
         _answer = null;
+        Fold();
     }
 
     bool Asking => _answer != null;
@@ -169,6 +188,7 @@ public sealed class AgentPill : Window
         _paused = true;
         _pausedPanel.Visibility = Visibility.Visible;
         _status.Visibility = Visibility.Collapsed;
+        Fold();
         Paused?.Invoke();
     }
 
@@ -178,6 +198,7 @@ public sealed class AgentPill : Window
         _paused = false;
         _pausedPanel.Visibility = Visibility.Collapsed;
         _status.Visibility = Visibility.Visible;
+        Fold();
         Resumed?.Invoke();
     }
 

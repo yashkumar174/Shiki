@@ -51,6 +51,20 @@ public static class TypeText
         return true;
     }
 
+    /// <summary>One character at a time with a breath between, for apps that lose letters at full speed (up to about 100 a second).</summary>
+    public static void TypeSlowly(string text, CancellationToken ct)
+    {
+        foreach (var c in text.Replace("\r\n", "\n"))
+        {
+            ct.ThrowIfCancellationRequested();
+            var inputs = c == '\n'
+                ? new[] { Key(0x0D, 0, 0), Key(0x0D, 0, KEYEVENTF_KEYUP) }
+                : new[] { Key(0, c, KEYEVENTF_UNICODE), Key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP) };
+            if (SendInput(2, inputs, Marshal.SizeOf<INPUT>()) != 2) return;
+            Thread.Sleep(9);
+        }
+    }
+
     /// <summary>Ctrl+V: pastes what's on the clipboard (files, into a chat).</summary>
     public static void Paste()
     {

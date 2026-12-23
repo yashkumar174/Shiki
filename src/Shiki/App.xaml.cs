@@ -111,7 +111,12 @@ public partial class App : Application
         {
             // Dev aid: the desktop agent's tests, on their own beside a running Shiki (results go to the log).
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            Dispatcher.BeginInvoke(async () => { await RunAgentTest(args[1..]); Shutdown(); });
+            Dispatcher.BeginInvoke(async () =>
+            {
+                try { await RunAgentTest(args[1..]); }
+                catch (Exception ex) { Log.Error($"FAILED: agent-test {args[1]} stopped", ex); }
+                Shutdown();
+            });
             return;
         }
         if (args.Length is 3 or 4 && args[0] == "--form-test")
@@ -1089,6 +1094,7 @@ public partial class App : Application
             new MenuEntry("\uE80F", "Open Shiki", () => ShowDashboard()),
             new MenuEntry("\uE8E5", "Convert files…", PickFiles),
             null,
+            new MenuEntry("\uE720", $"Hands-free ({_settings.HandsFreeHotkey})", ToggleHandsFree, () => _handsFree != null),
             _settings.WakeVariants.Count > 0
                 ? new MenuEntry("\uE720", $"Listen for \"Hey {CatName}\"", ToggleWake, () => _settings.WakeWord)
                 : new MenuEntry("\uE720", $"Teach me my name…", TeachName),
@@ -1287,6 +1293,7 @@ public partial class App : Application
                 OpenFolder),
             [
                 new ShortcutSetting("Shiki key (press: everything; hold: talk)", () => _settings.ShikiHotkey, text => ChangeHotkey(text, () => _settings.ShikiHotkey, v => _settings.ShikiHotkey = v)),
+                new ShortcutSetting("Hands-free (press again to stop)", () => _settings.HandsFreeHotkey, text => ChangeHotkey(text, () => _settings.HandsFreeHotkey, v => _settings.HandsFreeHotkey = v)),
                 new ShortcutSetting("Convert selected files", () => _settings.ConvertHotkey, text => ChangeHotkey(text, () => _settings.ConvertHotkey, v => _settings.ConvertHotkey = v)),
                 new ShortcutSetting("Snip and convert", () => _settings.SnipHotkey, text => ChangeHotkey(text, () => _settings.SnipHotkey, v => _settings.SnipHotkey = v)),
                 new ShortcutSetting("Record the screen", () => _settings.RecordHotkey, text => ChangeHotkey(text, () => _settings.RecordHotkey, v => _settings.RecordHotkey = v)),
@@ -1432,7 +1439,7 @@ public partial class App : Application
         _buddy.FilesDropped += (paths, center) => ShowWheel(FileList.Expand(paths), CatSpot(center));
         _buddy.MenuRequested += ShowMenu;
         _buddy.PickFilesRequested += PickFiles;
-        BesideCat.Cat = () => _buddy is { IsVisible: true } b ? (b.BodyDip(), b.Away) : null;
+        BesideCat.Cat = () => _handsFree is { } hanging ? (hanging.Area, new Vector(0, 1)) : _buddy is { IsVisible: true } b ? (b.BodyDip(), b.Away) : null;
         // The chat, the voice pill and the bar are by the cat too: notes keep clear of them (their windows have a see-through edge).
         static Rect Inner(Window w) => new(w.Left + 18, w.Top + 18, Math.Max(0, w.ActualWidth - 36), Math.Max(0, w.ActualHeight - 36));
         BesideCat.Taken = () => new Rect?[]
@@ -1477,6 +1484,7 @@ public partial class App : Application
     {
         // The one Shiki key, always; each tool's own shortcut only when "Extra shortcuts" is on.
         bool shiki = Bind(ref _shikiHotkeyId, _settings.ShikiHotkey, ShikiKey, quiet);
+        bool hands = Bind(ref _handsFreeHotkeyId, _settings.HandsFreeHotkey, ToggleHandsFree, quiet);
         bool extra = _settings.ExtraShortcuts == true;
         string If(string key) => extra ? key : "";
         bool snip = Bind(ref _snipHotkeyId, If(_settings.SnipHotkey), StartSnip, quiet) || !extra;
@@ -1490,7 +1498,7 @@ public partial class App : Application
         bool notes = Bind(ref _notesHotkeyId, If(_settings.NotesHotkey), ToggleNotes, quiet) || !extra;
         bool dictate = Bind(ref _dictateHotkeyId, If(_settings.DictateHotkey), Dictate, quiet) || !extra;
         bool write = Bind(ref _writeHotkeyId, If(_settings.WriteHotkey), () => StartWriting(), quiet) || !extra;
-        return shiki && snip && colour && convert && record && ask && talk && paw && error && notes && dictate && write;
+        return shiki && hands && snip && colour && convert && record && ask && talk && paw && error && notes && dictate && write;
     }
 
     bool Bind(ref int id, string text, Action handler, bool quiet)
@@ -1636,12 +1644,12 @@ public partial class App : Application
     {
         Speech.WakeOnDeepgram = _settings.WakeEngine == "deepgram";
         Speech.OnScribe = _settings.VoiceEngine == "elevenlabs";
-        bool want = _settings.WakeWord && _settings.AiEnabled && _settings.WakeVariants.Count > 0 && ClaudeKey.Exists;
+        bool want = (_settings.WakeWord || _handsFree != null) && _settings.AiEnabled && _settings.WakeVariants.Count > 0 && ClaudeKey.Exists;
         if (want && _wake == null)
         {
             _wake = new WakeListener(() => CatName, () => _settings.WakeVariants,
                 // Hear nothing while the cat is already listening or thinking, while recording, or while being taught.
-                () => _recording != null || (_voice?.Active ?? false) || (_chat?.Busy ?? false) || (_teach?.Listening ?? false) || _dictation != null
+                () => _recording != null || (_handsFree != null && !HandsFreeByName) || (_voice?.Active ?? false) || (_chat?.Busy ?? false) || (_teach?.Listening ?? false) || _dictation != null
                     // While the cat talks it would hear itself, unless only the owner's voice can wake it.
                     || ((_mouth?.Speaking ?? false) && !(_settings.VoiceLock && VoicePrint.HasPrint)),
                 () => _settings.VoiceLock && VoicePrint.HasPrint ? VoicePrint.Enough(_settings.VoiceLockLevel) : null);
@@ -1680,7 +1688,7 @@ public partial class App : Application
         bool first = Briefing.FirstToday(_settings.LastWake, DateTime.Now);
         _settings.LastWake = DateTime.Now;
         _settings.Save();
-        if (first && _settings.BriefingOnWake && after.Length == 0) _ = Brief(spoken: true);
+        if (first && _handsFree == null && _settings.BriefingOnWake && after.Length == 0) _ = Brief(spoken: true);
         else if (after.Length == 0) _ = Voice.Listen();
         else _ = Voice.Use(after);
     }
@@ -2126,6 +2134,11 @@ public partial class App : Application
     void SayResult(string summary, bool worked)
     {
         if (_bubble is { IsVisible: true } || _dashboard is { IsVisible: true, IsActive: true }) return;
+        if (_handsFree is { } hanging)
+        {
+            hanging.Say(FirstWords(summary), worked);
+            return;
+        }
         ToastWindow? toast = null;
         toast = ToastWindow.Message(worked ? "Done" : "Couldn't finish that", FirstWords(summary), null, ("See it all", () => { toast!.CloseAnimated(); ShowAskBubble(); }));
         ToastHost.Show(toast);
@@ -2155,7 +2168,7 @@ public partial class App : Application
         AgentPill? pill = null;
         var screen = new RealScreen();
         var agent = _agent = new ComputerAgent(screen, question => pill!.Ask(question), url => OpenWebsite(new Uri(url)), Apps.Open, new AppWindow(screen));
-        pill = _agentPill = new AgentPill(agent, sharesMouse: true);
+        pill = _agentPill = new AgentPill(agent, sharesMouse: true) { Folded = _handsFree != null };
         pill.StopPressed += () =>
         {
             if (agent.Stopped) return;
@@ -2163,6 +2176,7 @@ public partial class App : Application
             AiLog.Write("agent stopped", "Stop pressed");
             Chat.Say(new CatDid("\uE71A", "Stopped."));
         };
+        agent.Changed += HandsFreeShows;
         pill.Paused += agent.Pause;
         pill.Resumed += agent.Resume;
         pill.Show();
@@ -2209,7 +2223,7 @@ public partial class App : Application
         var own = BrowserBridge.Current is { Connected: true } connected ? connected : null;
         AgentPill? pill = null;
         var agent = _webAgent = new WebAgent(async ct => own != null ? own : await ShikiBrowser.Start(ct), question => pill!.Ask(question));
-        pill = _agentPill = new AgentPill(agent, sharesMouse: false);
+        pill = _agentPill = new AgentPill(agent, sharesMouse: false) { Folded = _handsFree != null };
         pill.StopPressed += () =>
         {
             if (agent.Stopped) return;
@@ -2618,11 +2632,14 @@ public partial class App : Application
         var open = rx(words, @"^(open|launch|go to) (?<site>.+?)$");
         if (open.Success && Sites.TryGetValue(open.Groups["site"].Value, out var url) && Apps.Find(open.Groups["site"].Value, strict: true) == null)
             return () => { OpenWebsite(new Uri(url)); Tell("\uE774", $"Opening {open.Groups["site"].Value}."); };
+        // "Play … on YouTube": the video itself, playing.
+        if (YouTube.Asked(words) is { } video)
+            return () => _ = PlayOnYouTube(video);
         var youtube = rx(words, @"^(search youtube for|youtube search|search on youtube for|search on youtube|play on youtube) (?<q>.+)$|^(?<q>.+?) on youtube$");
         if (youtube.Success && !youtube.Groups["q"].Value.StartsWith("open"))
         {
             var query = youtube.Groups["q"].Value.Replace("play ", "");
-            return () => { OpenWebsite(new Uri($"https://www.youtube.com/results?search_query={Uri.EscapeDataString(query)}")); Tell("\uE774", $"Searching YouTube for {query}."); };
+            return () => { YouTube.LastSearch = query; OpenWebsite(new Uri($"https://www.youtube.com/results?search_query={Uri.EscapeDataString(query)}")); Tell("\uE774", $"Searching YouTube for {query}."); };
         }
         // "Play AC/DC" again: the song found last time, at once.
         var music = rx(words, @"^(open spotify and |on spotify |spotify pe |spotify par )?(play|bajao|chalao|laga do|lagao|put on) (?<q>.+?)( on spotify| spotify pe| spotify par)?$|^(?<q>.+?) (bajao|chalao|laga do|lagao)$");
@@ -2642,6 +2659,23 @@ public partial class App : Application
             return () => { OpenWebsite(new Uri($"https://www.google.com/search?q={Uri.EscapeDataString(query)}")); Tell("\uE774", $"Searching Google for {query}."); };
         }
         return null;
+    }
+
+    /// <summary>The best match opens in the person's own browser and plays; the results page only when YouTube gave nothing to pick from.</summary>
+    async System.Threading.Tasks.Task PlayOnYouTube(string asked)
+    {
+        Chat.Say(new CatDid("\uE768", $"Finding {asked} on YouTube…"));
+        YouTube.LastSearch = asked;
+        var found = await YouTube.Find(asked);
+        if (found.Count == 0)
+        {
+            OpenWebsite(new Uri(YouTube.SearchLink(asked)));
+            Tell("\uE774", $"I couldn't pick a video, so here's YouTube's search for {asked}.");
+            return;
+        }
+        OpenWebsite(new Uri(found[0].Link));
+        AiLog.Write("youtube", $"{asked}: {found[0].Title}");
+        Tell("\uE768", $"Playing {CatChat.Brief(found[0].Title)} on YouTube.");
     }
 
     async System.Threading.Tasks.Task FindAndPlay(string asked, string said)
@@ -3092,7 +3126,7 @@ public partial class App : Application
         var sandbox = new AgentSandbox();
         sandbox.Click("left", 1, sandbox.Where("Reply"), null);
         sandbox.Key("ctrl+a", 1);
-        sandbox.Type("Yes, Friday works.");
+        _ = sandbox.Type("Yes, Friday works.", default);
         sandbox.Click("left", 1, sandbox.Where("Send"), null);
         Log.Info($"agent-selftest: sandbox sent={sandbox.Sent} to={sandbox.To} body={sandbox.Body}");
         File.WriteAllBytes(Path.Combine(Path.GetTempPath(), "agent-sandbox.png"), sandbox.Screenshot());
@@ -3376,6 +3410,8 @@ public partial class App : Application
             && !System.Text.RegularExpressions.Regex.IsMatch(asSaid, @"^(can you |could you |please )?(open spotify and |spotify (pe|par) )")
             && asSaid.Split(' ').Length > 3)
             return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(words, @"^(go|turn on|switch on|start|enable) hands ?free( mode)?$|^hands ?free( mode)?( on| please)?$"))
+            return () => Dispatcher.BeginInvoke(StartHandsFree);
         if (words is "take notes" or "take meeting notes" or "start taking notes" or "start notes" or "start the notes" or "take notes please" or "start meeting notes" or "take some notes")
         {
             return () =>
@@ -3721,6 +3757,8 @@ public partial class App : Application
     /// </summary>
     bool ShowVoicePill()
     {
+        // Hands-free: its sign shows all that.
+        if (_handsFree != null) return true;
         if (_bubble != null) return true;
         if (!_settings.AiEnabled || !ClaudeKey.Exists)
         {
@@ -3803,7 +3841,8 @@ public partial class App : Application
             _bubble = new AskBubble(Chat, Voice, palette, CatName, CatSprites.Head(Skin), OpenFile, () => ShowDashboard(DashPage.Ask), from);
             _bubble.Closed += (_, _) => _bubble = null;
             if (hidden) _bubble.Opacity = 0;
-            _bubble.Place(BubbleSpot(at));
+            if (_handsFree is { } hanging) _bubble.HangAt(new Point(hanging.Area.X + hanging.Area.Width / 2, hanging.Area.Bottom + 8));
+            else _bubble.Place(BubbleSpot(at));
             _bubble.Show();
             _buddy?.Notice(true);
             _bubble.Closed += (_, _) => _buddy?.Notice(false);
@@ -4349,7 +4388,8 @@ public partial class App : Application
     void SetBuddyVisible(bool visible)
     {
         if (_buddy == null) return;
-        if (visible) _buddy.Show(); else _buddy.Hide();
+        // Hands-free has the cat at the top of the screen: it comes back here after.
+        if (visible && _handsFree == null) _buddy.Show(); else _buddy.Hide();
         _settings.BuddyVisible = visible;
         _settings.Save();
     }

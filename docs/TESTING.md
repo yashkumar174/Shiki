@@ -118,7 +118,16 @@ Press means tap and let go; hold means keep it down.
 - [ ] "Show" on a big file opens its folder with the file selected.
 - [ ] `Shiki.exe --agent-test disk`: the clean-up on made-up folders with traps; the log ends "0 failed".
 
-## 11. Updates and settings
+## 11. Hands-free
+
+- [ ] Ctrl+Alt+H: the cat leaves its place, drops down at the top middle of the screen and swings; the sign says "Listening". The app you were in keeps the keyboard.
+- [ ] Say "what's the time": your words show on the sign, then the answer under it, then "Listening" again without pressing anything.
+- [ ] **(Claude)** "Open Notepad and write a short weather report": it goes in at once, with no retyping.
+- [ ] "Play lofi music on YouTube": a video opens and plays. With speakers, the sign then says how to be heard ("Say Hey …"); say it and "pause". With headphones it keeps listening.
+- [ ] Ctrl+Alt+H again, Esc twice, the stop button, "stop listening": each ends it; the cat climbs up and is back in its place. "Thanks" doesn't end it.
+- [ ] `Shiki.exe --agent-test handsfree` (leave the PC alone for 15 seconds): the log ends "0 failed". `--agent-test notepad` with Notepad closed: "ok".
+
+## 12. Updates and settings
 
 - [ ] Settings → Update by itself is on; when a new version is out, a note says "Shiki X is ready" with Restart now.
 - [ ] Settings → Know my town, Privacy guard and the other switches change what they say.

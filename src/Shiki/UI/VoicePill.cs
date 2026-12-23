@@ -289,9 +289,9 @@ public sealed class VoicePill : Window
         return new Border { Padding = new Thickness(Shadow), Child = _card };
     }
 
-    static bool Long(string text) => text.Length > 260 || Regex.IsMatch(text, @"\n\s*([-*•]|\d+[.)])\s|\n\s*\n");
+    internal static bool Long(string text) => text.Length > 260 || Regex.IsMatch(text, @"\n\s*([-*•]|\d+[.)])\s|\n\s*\n");
 
-    static string Plain(string markdown) =>
+    internal static string Plain(string markdown) =>
         Regex.Replace(Regex.Replace(markdown, @"\*\*(.+?)\*\*|`([^`]+)`", "$1$2"), @"\s+", " ").Trim();
 
     void Ended()

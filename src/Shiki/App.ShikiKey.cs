@@ -194,6 +194,7 @@ public partial class App
         var list = new List<BarAction>
         {
             new($"Talk to {CatName}", "\uE720", TalkFromBar, "voice speak mic say", $"or hold {_settings.ShikiHotkey}"),
+            new(_handsFree != null ? "Stop hands-free" : "Go hands-free", "\uE720", ToggleHandsFree, "hands free handsfree voice control listen always skydive talk", _settings.HandsFreeHotkey),
             new("Snip the screen", "\uE7C5", StartSnip, "screenshot cut capture crop picture"),
             new("Point and ask", "\uE7C9", () => StartPaw(), "paw explain what is this screen area look"),
             new("What's this error?", "\uE946", () => InWindow(now, ExplainError), "error message explain problem window help"),

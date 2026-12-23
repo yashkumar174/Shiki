@@ -26,6 +26,8 @@ public sealed class Microphone : IDisposable
     readonly double _waitForSpeech;
     // How long a pause ends the listen: long enough to think between words, short enough not to wait around.
     readonly double _pauseEnds;
+    /// <summary>Left listening for minutes (hands-free): only the last second before you speak is kept.</summary>
+    bool Patient => _waitForSpeech > 30;
 
     readonly WasapiCapture _capture;
     readonly List<float> _mono = [];
@@ -92,6 +94,29 @@ public sealed class Microphone : IDisposable
         };
     }
 
+    /// <summary>For tests: no device; the sound comes through <see cref="Feed"/>.</summary>
+    internal Microphone(int rate, double pauseEnds, double waitForSpeech)
+    {
+        (_rate, _channels, _pauseEnds, _waitForSpeech) = (rate, 1, pauseEnds, waitForSpeech);
+        (_capture, _deviceId, DeviceName) = (null!, "", "test");
+        _frame = (int)(_rate * FrameSeconds);
+    }
+
+    internal bool Ended => _finished || _stopping;
+    internal double KeptSeconds { get { lock (_gate) return _mono.Count / (double)_rate; } }
+    volatile bool _stopping;
+
+    internal void Feed(ReadOnlySpan<float> samples)
+    {
+        lock (_gate)
+            foreach (var sample in samples)
+            {
+                _mono.Add(sample);
+                _frameSum += sample * sample;
+                if (++_frameCount == _frame) EndFrame();
+            }
+    }
+
     /// <summary>Windows' microphone for calls, unless it just sent nothing; then its everyday one.</summary>
     static MMDevice PickDevice()
     {
@@ -146,7 +171,7 @@ public sealed class Microphone : IDisposable
             Log.Info($"Microphone \"{DeviceName}\" sent no sound in 3 s; skipping it for 10 minutes");
             Stop();
         }
-        else if (seconds > (Held ? 125 : _waitForSpeech + MaxLength + 5)) Stop();
+        else if (seconds > (Held ? 125 : _waitForSpeech + MaxLength * (Patient ? 2 : 1) + 5)) Stop();
     }
 
     /// <summary>Stop now and keep what was said so far.</summary>
@@ -233,6 +258,13 @@ public sealed class Microphone : IDisposable
         else
         {
             _quietSeconds += FrameSeconds;
+            if (Patient && !_speaking)
+            {
+                // A click now and a knock a minute later don't add up to someone talking.
+                if (_quietSeconds > 0.4) _speechFrames = 0;
+                // Under the lock already. What's kept starts just before the first word, not minutes ago.
+                if (_sink == null && _mono.Count > _rate * 2) _mono.RemoveRange(0, _mono.Count - _rate);
+            }
             // The room's noise drifts; let the floor follow it while nobody's talking.
             if (!_speaking) _floor = _floor * 0.95 + rms * 0.05;
         }
@@ -245,11 +277,15 @@ public sealed class Microphone : IDisposable
         }
         else if (!_speaking && _elapsed > _waitForSpeech) StopSoon();
         else if (_speaking && _quietSeconds > _pauseEnds) StopSoon();
-        else if (_elapsed > MaxLength) StopSoon();
+        else if (Patient ? _heardSeconds > MaxLength * 2 : _elapsed > MaxLength) StopSoon();
     }
 
     // Stopping from the audio thread's own callback can deadlock; hand it off.
-    void StopSoon() => ThreadPool.QueueUserWorkItem(_ => Stop());
+    void StopSoon()
+    {
+        _stopping = true;
+        if (_capture != null) ThreadPool.QueueUserWorkItem(_ => Stop());
+    }
 
     void Finish(HeardKind kind)
     {
@@ -311,6 +347,6 @@ public sealed class Microphone : IDisposable
     public void Dispose()
     {
         _watchdog?.Dispose();
-        _capture.Dispose();
+        _capture?.Dispose();
     }
 }

@@ -43,6 +43,24 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
 
     public bool Active => State != VoiceState.Off;
 
+    /// <summary>
+    /// Hands-free: it goes on listening between requests, for as long as it's on, without a button or
+    /// the cat's name. Silence stays on this PC: the speech service is only connected once you talk.
+    /// </summary>
+    public bool HandsFree { get; set; }
+
+    /// <summary>What was said is being dealt with.</summary>
+    public bool Using => _using;
+
+    /// <summary>Listens in a row that went wrong (no sound from the microphone, no speech service); 0 once one works.</summary>
+    public int Failures { get; private set; }
+
+    /// <summary>Words were heard and written down.</summary>
+    public event Action? HeardWords;
+
+    /// <summary>"Stop listening", "that's all": hands-free is over.</summary>
+    public event Action? HandsFreeOver;
+
     public event Action? Changed;
 
     /// <summary>
@@ -114,7 +132,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
 
             Heard heard;
             // Waiting for a follow-up: only as long as the setting says. Otherwise the usual few seconds.
-            double wait = followUp || answering ? Math.Max(settings.FollowUpSeconds, answering ? 7 : 3) : 7;
+            double wait = HandsFree && followUp ? 240 : followUp || answering ? Math.Max(settings.FollowUpSeconds, answering ? 7 : 3) : 7;
             // With a live engine (Scribe or Deepgram), it decides when you've finished; the local pause is only a backstop.
             // This listen's own microphone: _mic is only there so Stop and Finish can reach it.
             using (mic = _mic = new Microphone(pauseEnds: Speech.IsLive(engine) ? 6 : 1.9, waitForSpeech: wait) { Held = _held })
@@ -163,6 +181,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
             }
             if (mic.NoSound)
             {
+                Failures++;
                 chat.Say(new ChatProblem($"My microphone ({mic.DeviceName}) isn't sending any sound. Check it's connected, or pick another in Windows' sound settings."));
                 return;
             }
@@ -188,6 +207,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
                 chat.Say(new ChatProblem("Writing that down took too long (the speech service didn't answer). Try again, or type it."));
                 return;
             }
+            Failures = 0;
             AiLog.Write("heard", text);
             // Kept on this PC (last 30), so engines can be compared on this voice.
             VoiceClips.Keep(heard.Samples, text);
@@ -198,6 +218,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
                 return;
             }
             said = text;
+            HeardWords?.Invoke();
         }
         catch (OperationCanceledException)
         {
@@ -205,6 +226,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
         catch (Exception ex)
         {
             Log.Error("Voice failed", ex);
+            Failures++;
             chat.Say(new ChatProblem(ex is System.Net.Http.HttpRequestException
                 ? "I couldn't download my ears (the speech model). Check the internet connection and try again."
                 : $"Voice didn't work: {ex.Message}"));
@@ -231,7 +253,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
         if (said == null) OneAnswer = null;
         // Only once this listen is fully over: using it may start the next one.
         if (said != null) await Use(said, fromFollowUp: followUp);
-        else if (quiet && (followUp || answering)) EndConversation(quietly: true);
+        else if (quiet && (followUp || answering) && !HandsFree) EndConversation(quietly: true);
     }
 
     bool _triedOtherMic;
@@ -329,7 +351,8 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
             {
                 // All of it was in another script: almost always noise, or a mishearing.
                 AiLog.Write("ignored", $"not in English letters: {text}");
-                chat.Say(new CatDid("\uE720", "I couldn't make that out. Say it again?"));
+                // Left listening, it hears all sorts of noise: no remark about each.
+                if (!HandsFree) chat.Say(new CatDid("\uE720", "I couldn't make that out. Say it again?"));
                 if (listenAfter) Continue();
                 return;
             }
@@ -340,7 +363,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
         // A conversation is turns of you talking to the cat. A long stretch of words while it waited,
         // or turn after turn, is more likely a video or other people: stop rather than keep going.
         _turns = fromFollowUp ? _turns + 1 : 0;
-        if (fromFollowUp && (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > MaxFollowUpWords || _turns > MaxTurns))
+        if (fromFollowUp && !HandsFree && (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > MaxFollowUpWords || _turns > MaxTurns))
         {
             AiLog.Write("ignored", $"{text.Split(' ').Length} words while waiting for a follow-up");
             chat.Say(new CatDid("\uE720", $"That sounded like something else talking, so I stopped listening. Say \"Hey {catName()}\" when you need me."));
@@ -354,6 +377,13 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
         {
             if (after.Length == 0) { if (listenAfter) Continue(); return; }
             text = after;
+        }
+
+        if (HandsFree && EndsHandsFree(text))
+        {
+            AiLog.Write("said", text);
+            HandsFreeOver?.Invoke();
+            return;
         }
 
         if (OneAnswer is { } oneAnswer)
@@ -386,6 +416,14 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
             return;
         }
 
+        // "Thanks" is only thanks here: hands-free stays on until it's told to stop.
+        if (HandsFree && chat.WaitingPlan == null && IsGoodbye(text))
+        {
+            AiLog.Write("said", text);
+            if (listenAfter) Continue();
+            return;
+        }
+
         if (chat.WaitingPlan is { } plan && Answer(text) is { } yes)
         {
             chat.Say(new YouSaid(text, spoken: true));
@@ -397,7 +435,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
             }
             if (yes) await chat.Confirm(plan);
             else chat.Decline(plan);
-            if (IsGoodbye(text)) { EndConversation(); return; }
+            if (IsGoodbye(text) && !HandsFree) { EndConversation(); return; }
         }
         else if (IsGoodbye(text))
         {
@@ -421,7 +459,7 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
             _askedFor = card;
             _ = Listen(answering: true);
         }
-        else if (settings.FollowUpSeconds > 0) _ = Listen(followUp: true);
+        else if (HandsFree || settings.FollowUpSeconds > 0) _ = Listen(followUp: true);
         else ConversationEnded?.Invoke();
     }
 
@@ -430,6 +468,14 @@ public sealed class VoiceInput(CatChat chat, Settings settings, Func<string> cat
         if (!quietly) chat.Say(new CatDid("\uE720", $"Okay. Say \"Hey {catName()}\" when you need me."));
         AiLog.Write("ended", quietly ? "conversation (quiet)" : "conversation (said so)");
         ConversationEnded?.Invoke();
+    }
+
+    /// <summary>"Stop listening", "that's all", "bye", "turn off hands-free": enough for now. "Thanks" and "stop" (what it's doing) aren't.</summary>
+    public static bool EndsHandsFree(string text)
+    {
+        var words = Regex.Replace(Regex.Replace(text.ToLowerInvariant(), @"[^a-z ]", " "), @"\s+", " ").Trim();
+        words = Regex.Replace(words, @"^((ok|okay|alright|no|great|cool|thanks|thank you|please|you can) )+|( (please|now|for now|thanks|thank you))+$", "");
+        return Regex.IsMatch(words, @"^(stop listening|(thats|that s|that is) (all|it)|(good ?)?bye( bye)?|go to sleep|sunna band karo|(turn off|switch off|stop|exit|leave|end|close) (the )?hands ?free( mode)?|hands ?free( mode)? off|(turn|switch) (the )?hands ?free( mode)? off)$");
     }
 
     static readonly string[] Goodbyes = ["thanks", "thank you", "thanks a lot", "thank you so much", "that's all", "thats all", "that's it", "thats it", "that is all",

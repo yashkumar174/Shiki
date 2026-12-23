@@ -64,6 +64,8 @@ public sealed class Settings
 
     /// <summary>The one Shiki key: pressed, the Shiki bar (everything, what fits the screen first); held, talk.</summary>
     public string ShikiHotkey { get; set; } = "Alt+Space";
+    /// <summary>Hands-free: pressed, the cat drops down at the top of the screen and keeps listening; pressed again (or Esc twice), it's off.</summary>
+    public string HandsFreeHotkey { get; set; } = "Ctrl+Alt+H";
     /// <summary>The older shortcut for each tool (snip, record, ask…). Off for new people: the Shiki key does it all. Null: decided on load.</summary>
     public bool? ExtraShortcuts { get; set; }
 

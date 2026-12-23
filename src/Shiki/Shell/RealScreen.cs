@@ -35,7 +35,7 @@ public sealed class RealScreen : IAgentScreen
 
     internal (double X, double Y) ToShot(double x, double y) => ((x - _bounds.Left) * _scale, (y - _bounds.Top) * _scale);
 
-    public byte[] Screenshot() => Capture(_bounds, Size.Width, Size.Height, cursor: true);
+    public byte[] Screenshot() => WithoutOverlay(() => Capture(_bounds, Size.Width, Size.Height, cursor: true));
 
     public byte[] Zoom(int x0, int y0, int x1, int y1)
     {
@@ -44,7 +44,7 @@ public sealed class RealScreen : IAgentScreen
         var area = Rectangle.FromLTRB(ax, ay, Math.Max(bx, ax + 8), Math.Max(by, ay + 8));
         // Scaled to fit the usual screenshot size, keeping its shape.
         double fit = Math.Min(Size.Width / (double)area.Width, Size.Height / (double)area.Height);
-        return Capture(area, Math.Max(1, (int)(area.Width * fit)), Math.Max(1, (int)(area.Height * fit)), cursor: false);
+        return WithoutOverlay(() => Capture(area, Math.Max(1, (int)(area.Width * fit)), Math.Max(1, (int)(area.Height * fit)), cursor: false));
     }
 
     static byte[] Capture(Rectangle area, int width, int height, bool cursor)
@@ -88,6 +88,8 @@ public sealed class RealScreen : IAgentScreen
 
     public void Click(string button, int count, (int X, int Y)? at, string? modifiers)
     {
+        // The hands-free cat hangs over the middle of the top of the screen: clicks go through it to the app.
+        using var through = Overlay != IntPtr.Zero ? MouseThrough() : null;
         if (at is { } point) Move(point.X, point.Y);
         Thread.Sleep(40);
         var (down, up) = button switch
@@ -203,6 +205,29 @@ public sealed class RealScreen : IAgentScreen
         ((int)((Math.Round(x) - all.Left + 0.5) * 65536 / all.Width), (int)((Math.Round(y) - all.Top + 0.5) * 65536 / all.Height));
 
     /// <summary>Shiki's see-through windows let the mouse go through them; what each was, to put back.</summary>
+    internal static IDisposable MouseThrough() => new Through(LetThrough());
+
+    sealed class Through(List<(IntPtr Window, int Style)> changed) : IDisposable
+    {
+        public void Dispose() { foreach (var (window, style) in changed) SetWindowLong(window, GWL_EXSTYLE, style); }
+    }
+
+    /// <summary>A window of Shiki's that its own pictures leave out: the hands-free cat, over the middle of the title bars.</summary>
+    public static IntPtr Overlay { get; set; }
+
+    /// <summary>Takes the picture without the hands-free cat in it. The person (and their recordings) still see it.</summary>
+    static T WithoutOverlay<T>(Func<T> take)
+    {
+        var overlay = Overlay;
+        if (overlay == IntPtr.Zero || !SetWindowDisplayAffinity(overlay, 0x11)) return take();
+        // One frame for Windows to draw the screen without it.
+        Thread.Sleep(34);
+        try { return take(); }
+        finally { SetWindowDisplayAffinity(overlay, 0); }
+    }
+
+    [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+
     static List<(IntPtr Window, int Style)> LetThrough()
     {
         var changed = new List<(IntPtr, int)>();
@@ -230,10 +255,8 @@ public sealed class RealScreen : IAgentScreen
         WithModifiers(modifiers, () => Mouse(horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL, delta));
     }
 
-    public void Type(string text)
-    {
-        TypeText.Type(text);
-    }
+    /// <summary>All of it at once, where the keyboard is (on the UI thread: a paste needs it).</summary>
+    public Task Type(string text, CancellationToken ct) => PutText.Type(text, ct);
 
     public void Key(string combo, int repeat)
     {

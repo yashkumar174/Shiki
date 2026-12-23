@@ -454,7 +454,7 @@ public sealed class CatChat(CatHands hands)
     static bool Settles(string name, JsonElement input) => name switch
     {
         "control_pc" => Str(input, "action") is not ("status" or "list_sound_outputs" or "open_apps"),
-        "open_app" or "open_link" or "spotify_play" or "learn_correction" or "learn_habit" or "calendar_add" or "add_task" or "copy_to_clipboard" or "use_app_tool" or "remember" or "forget"
+        "open_app" or "open_link" or "spotify_play" or "youtube_play" or "learn_correction" or "learn_habit" or "calendar_add" or "add_task" or "copy_to_clipboard" or "use_app_tool" or "remember" or "forget"
             or "gmail_mark" or "gmail_draft" or "run_routine" or "gmail_save_attachments"
             // (Those of these that ask first wait for the person instead.)
             or "close_app" or "pc_power" or "tidy_folder" or "backup_folder" => true,
@@ -465,10 +465,20 @@ public sealed class CatChat(CatHands hands)
     static readonly string[] NotDone =
         ["There's no", "There is no", "No ", "Nothing", "Only ", "That ", "Gmail isn't", "Google isn't", "Calendar isn't", "Contacts isn't", "start must", "Use ", "WhatsApp needs", "An email"];
 
+    /// <summary>A video's name without its tail of hashtags, guests and channel words, short enough to say.</summary>
+    internal static string Brief(string title)
+    {
+        var name = System.Text.RegularExpressions.Regex.Replace(title, @"\s*(#\w+|[|•].*$)", "").Trim();
+        if (name.Length < 3) name = title.Trim();
+        if (name.Length <= 60) return name;
+        int cut = name.LastIndexOf(' ', 58);
+        return name[..(cut > 25 ? cut : 58)].TrimEnd(',', '-', ':', ' ') + "…";
+    }
+
     /// <summary>A few words to say after a simple action ("Volume 40%", "Opened Spotify").</summary>
     static string Spoken(string name, string output) => name switch
     {
-        "control_pc" or "open_app" or "spotify_play" => output.TrimEnd('.'),
+        "control_pc" or "open_app" or "spotify_play" or "youtube_play" => output.TrimEnd('.'),
         "open_link" => output.Contains("play") ? "Playing it." : "Opening it.",
         "calendar_add" => "Added to your calendar.",
         "add_task" => "Added to your tasks.",
@@ -1938,6 +1948,22 @@ public sealed class CatChat(CatHands hands)
                     // Started properly (and checked), not with the play/pause key.
                     return await Spotify.Play(link.OriginalString, "it");
                 return "Opened.";
+            }
+            case "youtube_play":
+            {
+                var words = (Str(input, "search") ?? "").Trim();
+                if (words.Length == 0) words = YouTube.LastSearch ?? "";
+                if (words.Length == 0) return "Nothing to look for: pass search, the words to find on YouTube.";
+                int which = input.TryGetProperty("which", out var nth) && nth.ValueKind == JsonValueKind.Number ? Math.Clamp(nth.GetInt32(), 1, 20) : 1;
+                YouTube.LastSearch = words;
+                var found = await YouTube.Find(words);
+                var video = found.ElementAtOrDefault(which - 1);
+                var address = video?.Link ?? YouTube.SearchLink(words);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
+                AiLog.Write("youtube", $"{words}: {video?.Title ?? "the search page"}");
+                if (video == null) return $"There was no video number {which} to pick, so YouTube's search for \"{words}\" is open instead.";
+                _items.Add(new CatDid("\uE768", $"Playing {Brief(video.Title)} on YouTube"));
+                return $"Playing {Brief(video.Title)} on YouTube.";
             }
             case "spotify_play":
             {

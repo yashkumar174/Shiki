@@ -147,7 +147,7 @@ public sealed class PaintSandbox : IAgentScreen
     public void Button(bool down) { }
     public (int X, int Y) Cursor() => _cursor;
     public void Scroll(string direction, int amount, (int X, int Y)? at, string? modifiers) { }
-    public void Type(string text) { }
+    public System.Threading.Tasks.Task Type(string text, System.Threading.CancellationToken ct) => System.Threading.Tasks.Task.CompletedTask;
     public void Key(string combo, int repeat) { }
     public void HoldKey(string combo, double seconds) { }
 }

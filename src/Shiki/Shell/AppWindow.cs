@@ -382,6 +382,8 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
         var box = await Within<object>(() => item.Element.Current.BoundingRectangle, 700, ct) is System.Windows.Rect now ? now : item.Box;
         if (box.IsEmpty || box.Width < 1) throw new InvalidOperationException($"\"{item.Name}\" isn't on screen any more: read the window again.");
         int x = (int)(box.X + box.Width / 2), y = (int)(box.Y + box.Height / 2);
+        // The hands-free cat may hang over it: the mouse goes through that.
+        using var through = RealScreen.Overlay != IntPtr.Zero ? RealScreen.MouseThrough() : null;
         // Another window over it would get the click instead.
         NativeMethods.GetWindowThreadProcessId(NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y }), out var under);
         NativeMethods.GetWindowThreadProcessId(item.Window, out var mine);
@@ -425,11 +427,17 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
         // Where Enter sends, a new line is Shift+Enter.
         var lines = text.Replace("\r\n", "\n").Split('\n');
         bool sends = lines.Length > 1 && await Task.Run(() => RiskOfKeys("Return"), ct) != null;
-        if (!sends) Keyboard().Type(text);
-        else for (int i = 0; i < lines.Length; i++)
+        _ = Keyboard();
+        if (!sends) return (await PutText.Type(text, ct)).Right switch
+        {
+            true => "Typed. It reads right.",
+            false => "Typed, but the box doesn't read the same as the text (some apps change what's typed). Check the list below.",
+            null => "Typed.",
+        };
+        for (int i = 0; i < lines.Length; i++)
         {
             if (i > 0) Keyboard().Key("shift+Return", 1);
-            Keyboard().Type(lines[i]);
+            await PutText.Type(lines[i], ct);
         }
         return "Typed.";
     }

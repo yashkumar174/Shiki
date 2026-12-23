@@ -40,6 +40,8 @@ public sealed class AskBubble : Window
     readonly ChatComposer _input;
     readonly VoiceInput? _voice;
     double _bottom;
+    // Hanging under the cat at the top of the screen (hands-free): the top stays, it grows down, and the keyboard stays where it was.
+    double? _top;
     // Where this visit starts in the chat: older turns stay on the Ask page, unless one is unfinished.
     int _first;
     // Taking over from the voice pill: the whole of that conversation, not just its last turn.
@@ -138,9 +140,10 @@ public sealed class AskBubble : Window
             if (_voice is { Active: true } || _chat.Busy || _chat.Items.OfType<PlanItem>().Any(x => x.State is PlanState.Waiting or PlanState.Running)) return;
             Close();
         };
-        SizeChanged += (_, _) => Top = _bottom - ActualHeight;
+        SizeChanged += (_, _) => Top = _top ?? _bottom - ActualHeight;
         Loaded += (_, _) =>
         {
+            if (_top != null) return;
             Shell.NativeMethods.ForceForeground(new WindowInteropHelper(this).Handle);
             Activate();
             _input.Box.Focus();
@@ -155,6 +158,16 @@ public sealed class AskBubble : Window
         Left = Math.Clamp(bottomCentre.X - Width / 2, area.Left - Shadow + 8, area.Right - Width + Shadow - 8);
         _bottom = Math.Min(bottomCentre.Y + Shadow, area.Bottom + Shadow - 8);
         Top = _bottom - (ActualHeight > 0 ? ActualHeight : 160);
+    }
+
+    /// <summary>Hangs with its top centre at this point, and leaves the keyboard with the app in front. Before it's shown.</summary>
+    public void HangAt(Point topCentre)
+    {
+        var area = SystemParameters.WorkArea;
+        ShowActivated = false;
+        _top = topCentre.Y - Shadow;
+        Left = Math.Clamp(topCentre.X - Width / 2, area.Left - Shadow + 8, area.Right - Width + Shadow - 8);
+        Top = _top.Value;
     }
 
     /// <summary>Where the card is on screen (DIPs), for the voice pill to grow into.</summary>

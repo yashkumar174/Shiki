@@ -25,7 +25,7 @@ public interface IAgentScreen
     void Button(bool down);
     (int X, int Y) Cursor();
     void Scroll(string direction, int amount, (int X, int Y)? at, string? modifiers);
-    void Type(string text);
+    Task Type(string text, CancellationToken ct);
     void Key(string combo, int repeat);
     void HoldKey(string combo, double seconds);
     /// <summary>One line drawn with the mouse held down, through all these points (one point: a dot).</summary>
@@ -139,7 +139,8 @@ public sealed class ComputerAgent : IAgentStatus
         How to work
         {(lists ? WithLists : WithPictures)}
         - To open a website, use open_website with its full address (Gmail is https://mail.google.com) rather than typing into the address bar. To start an app, use open_app.
-        - If the app or site the task needs is already on screen, use it as it is; open something only when it isn't there.
+        - If the app or site the task needs is already on screen, use it as it is; open something only when it isn't there. It was open before and is closed now (a drawing, a note to go on with)? Open the app again and do the whole thing afresh; never stop because of it.
+        - Text goes in all at once, however long: give the whole of it in one go, never in pieces. "It reads right" means it's there word for word: no picture to check it. If it reads wrong, do it over once (ctrl+a, then the whole text again); still wrong, say so and stop. Never delete and retype over and over.
         - Email: use the email the person already has open (Gmail, Outlook on the web, a mail app). Write the message as asked, in their voice, short and polite.
         - The task leaves something open (what to write, how to draw it)? Decide yourself, and do it well. Never ask about it.
         - Drawing (Paint, a whiteboard, any canvas): use draw, with SVG paths in the pixels of the latest screenshot; it follows curves exactly, unlike dragging. Choose the brush and colour first, by their numbers from the list. Plan the whole picture, then do it all in one turn: brush, colour, draw, next colour, draw…, then the filling in. You get a picture of it at the end of the turn. Make it big, filling most of the canvas, easy to recognise, with well-placed details, and coloured in (unless they want a sketch or an outline): draw each shape's outline closed (Z), then choose the app's fill tool, and for each colour choose it and left_click once inside each shape, away from its lines. Leave nothing white that has a colour in real life (walls, a trunk, the sky). Where one shape is in front of another, outline only the part of the back one that shows (a sun behind a mountain: just its arc above the slope), so no lines cross inside a shape and one click fills it. When the picture comes, fix what clearly went wrong, once, then finish.
@@ -710,7 +711,7 @@ public sealed class ComputerAgent : IAgentStatus
                 // A line break typed in a chat would send it.
                 if (_controls != null && typed.Contains('\n')) await Approve(() => _controls.RiskOfKeys("Return"));
                 Set(typed.Length > 24 ? "Typing…" : $"Typing \"{typed}\"…");
-                _screen.Type(typed);
+                await _screen.Type(typed, _stop.Token);
                 break;
             }
             case "key":

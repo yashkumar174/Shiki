@@ -81,7 +81,7 @@ public static class BesideCat
 
     static void Arrange()
     {
-        var shown = _open.Where(p => p.Window.IsVisible && p.Window.ActualHeight > 0).OrderBy(p => p.Rank).ThenBy(p => p.Order).ToList();
+        var shown = _open.Where(p => p.Window.IsVisible && p.Window.ActualHeight > p.Pad * 2 && p.Window.ActualWidth > p.Pad * 2).OrderBy(p => p.Rank).ThenBy(p => p.Order).ToList();
         _last = State();
         if (shown.Count == 0) return;
         var cat = Cat?.Invoke();
