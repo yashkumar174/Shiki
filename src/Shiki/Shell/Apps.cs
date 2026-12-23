@@ -190,6 +190,19 @@ public static class Apps
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
 
+    /// <summary>"Close Spotify", when that plainly names an app that's open: the name to close (null: something else is meant).</summary>
+    public static string? NamedToClose(string words)
+    {
+        var said = System.Text.RegularExpressions.Regex.Match(words, @"^(please )?(can you |could you )?(close|quit|exit)( down)? (the |my )?(?<app>[a-z0-9 .+-]{3,40}?)( app| application| window| windows)?( please| now)*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!said.Success) return null;
+        var want = NameMatch.Clean(said.Groups["app"].Value);
+        if (want.Length < 3 || want is "this" or "that" or "these" or "those" or "all" or "everything" or "tab" or "tabs" or "chat" or "door" or "bubble" or "menu" or "popup") return null;
+        if (Close(want, justCheck: true) is not { } found || !found.StartsWith("OK ")) return null;
+        if (Nicknames.ContainsKey(want)) return want;
+        // Its name, word for word; not a document whose title happens to have the word in it.
+        return $" {NameMatch.Clean(found[3..])} ".Contains($" {want} ") ? want : null;
+    }
+
     /// <summary>Asks each window of the app to close, like its X button. Never forces it.</summary>
     /// <param name="justCheck">Only say what would close: "OK " and its name, or why nothing would.</param>
     public static string Close(string name, bool justCheck = false)
@@ -217,7 +230,14 @@ public static class Apps
             if (justCheck) return $"OK {label}{(matches.Count > 1 ? $" ({matches.Count} windows)" : "")}";
             foreach (var match in matches) match.Process.CloseMainWindow();
             AiLog.Write("closed app", label);
-            return matches.Count == 1 ? $"Asked {label} to close" : $"Asked {matches.Count} windows of {label} to close";
+            // Gone in a moment, unless it has something to ask (unsaved work).
+            bool Open(Running r)
+            {
+                try { r.Process.Refresh(); return !r.Process.HasExited && OnScreen(r.Process.MainWindowHandle); }
+                catch (Exception) { return false; }
+            }
+            for (int i = 0; i < 20 && matches.Any(Open); i++) System.Threading.Thread.Sleep(100);
+            return matches.Any(Open) ? $"Asked {label} to close; it may want an answer from you first" : $"Closed {label}";
         }
         finally
         {

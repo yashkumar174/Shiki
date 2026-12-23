@@ -92,6 +92,16 @@ public sealed class PlanItem(string summary, IReadOnlyList<PlanStep> steps) : Ch
     public IReadOnlyList<string> Attached { get; init; } = [];
     /// <summary>The long version (an agent's full instructions), behind "Show the steps".</summary>
     public string? More { get; init; }
+    /// <summary>
+    /// Asked for, and safe: it can be undone, only makes new files, or asks by itself where it matters.
+    /// It's done straight away. Without this it waits for a yes: sending to someone new, deleting for
+    /// good, telling other people, restarting, a lot of files or money.
+    /// </summary>
+    public bool Now { get; internal set; }
+    /// <summary>Done in a moment and nothing to show for it (an app closed): a line instead of a card.</summary>
+    public string? Line { get; init; }
+    /// <summary>Done straight away, but it takes a while: the chat carries on without it.</summary>
+    public bool StillGoing { get; internal set; }
     /// <summary>Small print at the bottom: what it will and won't do.</summary>
     public string? Fine { get; init; }
     /// <summary>To someone already written to: it goes by itself after a short countdown unless stopped.</summary>
@@ -157,8 +167,6 @@ public sealed class CatHands
     public required Func<string, string> StartAgent { get; init; }
     /// <summary>Starts the web agent (in the person's own browser) on a task; null when the app has none.</summary>
     public Func<string, string>? StartWebAgent { get; init; }
-    /// <summary>The browser it would work in ("Chrome 158"), or null when Shiki's extension isn't connected.</summary>
-    public Func<string?>? WebBrowser { get; init; }
     /// <summary>Where the person is, as a line for the context ("in or near Jamshedpur…"), or null.</summary>
     public Func<string>? WhereNote { get; init; }
     /// <summary>What's on the clipboard: text, or a picture (PNG), or neither.</summary>
@@ -425,7 +433,9 @@ public sealed class CatChat(CatHands hands)
     {
         "control_pc" => Str(input, "action") is not ("status" or "list_sound_outputs" or "open_apps"),
         "open_app" or "open_link" or "spotify_play" or "learn_correction" or "learn_habit" or "calendar_add" or "add_task" or "copy_to_clipboard" or "use_app_tool" or "remember" or "forget"
-            or "gmail_mark" or "gmail_draft" or "run_routine" or "gmail_save_attachments" => true,
+            or "gmail_mark" or "gmail_draft" or "run_routine" or "gmail_save_attachments"
+            // (Those of these that ask first wait for the person instead.)
+            or "close_app" or "pc_power" or "tidy_folder" or "backup_folder" => true,
         _ => false,
     };
 
@@ -529,7 +539,7 @@ public sealed class CatChat(CatHands hands)
             // Put the conversation back as it was before this message, so the next one starts from
             // a valid state; the tool results it carried go out with the next message instead.
             _messages.RemoveRange(before, _messages.Count - before);
-            _pending = content.Take(carried).ToList();
+            _pending = [.. content.Take(carried), .. _pending];
             // The picture wasn't seen yet: keep it for the next try.
             if (picture != null) { _picture = picture; _pictureWhere = pictureWhere; }
             if (context != null) _context = context;
@@ -746,13 +756,31 @@ public sealed class CatChat(CatHands hands)
             // Whether every tool this round was a simple action that worked (then Claude needn't be asked again).
             bool settled = true;
             var settledWords = new List<string>();
+            // Safe and asked for: done now, and its result goes back like any other tool's (so the next step can use it).
+            async Task Do(PlanItem card, string id)
+            {
+                var (outcome, worked) = await DoNow(card, generation, ct);
+                results.Add(Result(id, outcome, error: !worked));
+                if (!worked) settled = false;
+                else settledWords.Add(card.StillGoing ? "On it." : card.Outcome ?? "Done.");
+            }
             foreach (var use in uses)
             {
                 var input = JsonSerializer.SerializeToElement(use.Input);
                 if (!Settles(use.Name, input)) settled = false;
-                if (use.Name == "propose_plan" && !waitForPerson)
+                if (use.Name == "propose_plan")
                 {
                     var (plan, problem) = ReadPlan(input);
+                    if (plan is { Now: true })
+                    {
+                        await Do(plan, use.ID);
+                        continue;
+                    }
+                    if (plan != null && waitForPerson)
+                    {
+                        results.Add(Result(use.ID, "Only one plan at a time; this one was ignored.", error: true));
+                        continue;
+                    }
                     if (plan != null)
                     {
                         _plan = plan;
@@ -774,11 +802,24 @@ public sealed class CatChat(CatHands hands)
                     }
                     var card = new PlanItem(Shell.PcControl.Describe(power), [])
                     {
+                        Line = "\uE7E8",
                         Run = () => Task.FromResult(Shell.PcControl.Do(power)),
                         Detail = power is Shell.PcControl.Power.Restart or Shell.PcControl.Power.ShutDown
                             ? "Apps with unsaved work will ask to save first."
                             : power == Shell.PcControl.Power.Sleep ? "Press a key or the power button to wake it." : "Sign in again to come back.",
                     };
+                    // Locking and sleeping lose nothing. A restart closes what's open: that one asks.
+                    if (power is Shell.PcControl.Power.Lock or Shell.PcControl.Power.Sleep)
+                    {
+                        if (power == Shell.PcControl.Power.Sleep && _items.OfType<PlanItem>().LastOrDefault(p => p.State == PlanState.Running) is { } going)
+                        {
+                            settled = false;
+                            results.Add(Result(use.ID, $"Not yet: \"{going.Summary}\" is still running, and sleep would stop it. Tell the person.", error: true));
+                            continue;
+                        }
+                        await Do(card, use.ID);
+                        continue;
+                    }
                     _plan = card;
                     _planToolId = use.ID;
                     _items.Add(card);
@@ -796,7 +837,13 @@ public sealed class CatChat(CatHands hands)
                     var (card, problem) = await ChoreCard(use.Name, input);
                     if (card == null)
                     {
+                        settled = false;
                         results.Add(Result(use.ID, problem!, error: problem!.StartsWith("Nothing") ? false : true));
+                        continue;
+                    }
+                    if (card.Now)
+                    {
+                        await Do(card, use.ID);
                         continue;
                     }
                     if (!waitForPerson)
@@ -876,7 +923,7 @@ public sealed class CatChat(CatHands hands)
             {
                 // Done: the cards and lines already show what happened. The results go to Claude with
                 // the next message instead of asking it now just to say so (a second or two saved).
-                _pending = results;
+                _pending = [.. results, .. _pending];
                 if (!saidSomething) SaySentence(string.Join(" ", settledWords.Distinct().Take(2)));
                 AiLog.Write("settled", string.Join(", ", uses.Select(u => u.Name)));
                 return;
@@ -885,7 +932,7 @@ public sealed class CatChat(CatHands hands)
             if (waitForPerson)
             {
                 // The plan's own result comes when the person answers the card (or its countdown ends).
-                _pending = results;
+                _pending = [.. results, .. _pending];
                 if (_plan is { Countdown: true } counting) StartCountdown(counting);
                 return;
             }
@@ -900,28 +947,66 @@ public sealed class CatChat(CatHands hands)
     public async Task Confirm(PlanItem plan)
     {
         if (plan.State != PlanState.Waiting || plan != _plan || !plan.AddressReady) return;
-        plan.State = PlanState.Running;
         AiLog.Write("confirmed", plan.Summary);
+        plan.State = PlanState.Running;
         Notify();
+        // Let the card show "Working on it" before the screen locks or the PC sleeps.
+        if (plan.Run != null) await Task.Delay(400);
+        Finish(plan, $"The person pressed Do it. {await Execute(plan)}");
+        Notify();
+    }
 
+    /// <summary>Longer than this and the chat goes on without waiting for it.</summary>
+    const int WaitSeconds = 15;
+
+    /// <summary>Something safe the person asked for: done without a question. What to tell Claude, and whether it worked.</summary>
+    async Task<(string Outcome, bool Worked)> DoNow(PlanItem card, int generation, CancellationToken ct)
+    {
+        AiLog.Write("doing", card.Summary);
+        card.State = PlanState.Running;
+        if (card.Line == null) _items.Add(card);
+        Notify();
+        var work = Execute(card);
+        if (await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(WaitSeconds), ct)) != work)
+        {
+            card.StillGoing = true;
+            Notify();
+            _ = Later();
+            ct.ThrowIfCancellationRequested();
+            return ("Started, and still running: it takes a while. The card in the chat shows when it's finished, and you'll be told with a later message. Don't say it's done.", true);
+        }
+        var report = await work;
+        if (card.Line is { } glyph && card.State == PlanState.Done) _items.Add(new CatDid(glyph, card.Outcome ?? "Done."));
+        AiLog.Write(card.State == PlanState.Done ? "done" : "failed", $"{card.Summary}: {card.Outcome}");
+        Notify();
+        return (report, card.State == PlanState.Done);
+
+        async Task Later()
+        {
+            var end = await work;
+            AiLog.Write(card.State == PlanState.Done ? "done" : "failed", $"{card.Summary}: {card.Outcome}");
+            if (generation == _generation) _pending.Add(new TextBlockParam { Text = $"[Finished in the meantime: \"{card.Summary}\". {end}]" });
+            Notify();
+        }
+    }
+
+    /// <summary>Does what's on the card: its state, outcome and results go on it; what happened comes back for Claude.</summary>
+    async Task<string> Execute(PlanItem plan)
+    {
         if (plan.Run is { } run)
         {
-            // Let the card show "Working on it" before the screen locks or the PC sleeps.
-            await Task.Delay(400);
             try
             {
                 plan.Outcome = await run();
                 plan.State = PlanState.Done;
-                Finish(plan, $"The person pressed Do it. {plan.Outcome}");
+                return plan.Outcome + (plan.Outputs.Count > 0 ? $" Results: {string.Join(", ", plan.Outputs.Take(50))}" : "");
             }
             catch (Exception ex)
             {
                 plan.State = PlanState.Failed;
                 plan.Outcome = $"That didn't work: {ex.Message}";
-                Finish(plan, $"The person pressed Do it, but it failed: {ex.Message}");
+                return $"It failed: {ex.Message}";
             }
-            Notify();
-            return;
         }
 
         IReadOnlyList<string> previous = [];
@@ -956,15 +1041,14 @@ public sealed class CatChat(CatHands hands)
                 var n => $"Done: {n} results.",
             };
             plan.State = PlanState.Done;
-            Finish(plan, $"The person pressed Do it and it ran. {report}");
+            return $"It ran. {report}";
         }
         catch (Exception ex)
         {
             plan.State = PlanState.Failed;
             plan.Outcome = $"Step {plan.Current + 1} didn't work: {ex.Message}";
-            Finish(plan, $"The person pressed Do it. {report}Then step {plan.Current + 1} failed: {ex.Message}");
+            return $"{report}Then step {plan.Current + 1} failed: {ex.Message}";
         }
-        Notify();
     }
 
     /// <summary>Something finished outside the chat (the agent): shown, and Claude hears of it with the next message.</summary>
@@ -1004,6 +1088,7 @@ public sealed class CatChat(CatHands hands)
                 if (moves.Count == 0) return (null, "Nothing to tidy: no loose files of a kind I sort (pictures, videos, music, PDFs, documents, archives, installers).");
                 var card = new PlanItem($"Tidy {PlaceName(where)}: {moves.Count} file{(moves.Count == 1 ? "" : "s")} into folders", [])
                 {
+                    Now = true,
                     Detail = $"{FileChores.Describe(moves)}. Other files stay put, nothing is deleted, and you can undo it.",
                 };
                 card.Run = async () =>
@@ -1047,6 +1132,7 @@ public sealed class CatChat(CatHands hands)
                 var target = FileChores.BackupTarget(folder, drive.RootDirectory.FullName);
                 var card = new PlanItem($"Back up {PlaceName(where)} to {drive.Name.TrimEnd('\\')}{(drive.VolumeLabel is { Length: > 0 } label ? $" ({label})" : "")}", [])
                 {
+                    Now = true,
                     Detail = $"Into {target}. Only new and changed files are copied, so the next backup is quick. Nothing is deleted.",
                 };
                 card.Run = async () =>
@@ -1182,26 +1268,23 @@ public sealed class CatChat(CatHands hands)
                 var summary = (Str(input, "summary") ?? "").Trim().TrimEnd('.');
                 if (summary.Length == 0) summary = task.Length <= 90 ? task.TrimEnd('.') : task[..task[..90].LastIndexOf(' ')].TrimEnd(',', '.') + "…";
                 bool onWeb = input.TryGetProperty("on_web", out var web) && web.ValueKind == JsonValueKind.True && hands.StartWebAgent != null;
-                // Safe (it only looks, searches, reads or fills in): it starts at once, like being asked
-                // twice. Anything that sends, books, buys or deletes gets the card first.
-                if (!Risky(task) && !Risky(summary))
+                // On a website it starts at once: before it sends, books, buys or deletes anything it asks
+                // there, with the details (the click is blocked until a yes), so a card first would only be
+                // the same question twice. In desktop apps it may use the mouse: those that send or delete
+                // still get the card.
+                if (onWeb || !Risky(task) && !Risky(summary))
                 {
                     var started = onWeb ? hands.StartWebAgent!(task) : hands.StartAgent(task);
                     AiLog.Write("started at once", summary);
-                    return (null, $"Started straight away (it only looks things up, so no card): {started} Tell the person in a few words that you're on it; the result comes into the chat by itself.");
+                    return (null, $"Started straight away: {started} Tell the person in a few words that you're on it; the result comes into the chat by itself.");
                 }
-                var browser = onWeb ? hands.WebBrowser?.Invoke() : null;
                 var card = new PlanItem(summary, [])
                 {
-                    Detail = onWeb
-                        ? browser != null ? $"{hands.CatName()} does it in a new tab of {browser}, signed in as you. Your mouse stays yours." : $"{hands.CatName()} does it in its own browser window (sign in to a site there once and it remembers). Your mouse stays yours."
-                        : $"{hands.CatName()} works in the app for you, with your mouse and keyboard when it needs them.",
+                    Detail = $"{hands.CatName()} works in the app for you, with your mouse and keyboard when it needs them.",
                     More = task,
-                    Fine = onWeb
-                        ? $"Asks before sending, booking, buying or deleting anything; you sign in and pay yourself. Uses {ComputerAgent.ModelName}, a few cents a task."
-                        : $"Asks before sending or deleting anything, never types passwords, and stops if you click or type. Uses {ComputerAgent.ModelName}, a few cents a task.",
+                    Fine = $"Asks before sending or deleting anything, never types passwords, and stops if you click or type. Uses {ComputerAgent.ModelName}, a few cents a task.",
                 };
-                card.Run = () => Task.FromResult(onWeb ? hands.StartWebAgent!(task) : hands.StartAgent(task));
+                card.Run = () => Task.FromResult(hands.StartAgent(task));
                 return (card, null);
             }
             case "close_app":
@@ -1209,7 +1292,7 @@ public sealed class CatChat(CatHands hands)
                 var app = Str(input, "name") ?? "";
                 var check = await Task.Run(() => Shell.Apps.Close(app, justCheck: true));
                 if (!check.StartsWith("OK ")) return (null, check);
-                var card = new PlanItem($"Close {check[3..]}", []) { Detail = "Like its own X button: if there's unsaved work, it asks to save first." };
+                var card = new PlanItem($"Close {check[3..]}", []) { Now = true, Line = "\uE8BB" };
                 card.Run = () => Task.Run(() => Shell.Apps.Close(app));
                 return (card, null);
             }
@@ -1225,6 +1308,7 @@ public sealed class CatChat(CatHands hands)
                 var shown = moves.Take(4).Select(m => $"{Path.GetFileName(m.From)} \u2192 {Path.GetFileName(m.To)}");
                 var card = new PlanItem(moves.Count == 1 ? $"Rename {Path.GetFileName(moves[0].From)}" : $"Rename {moves.Count} files", [])
                 {
+                    Now = moves.Count <= ManyFiles,
                     Detail = string.Join("\n", shown) + (moves.Count > 4 ? $"\n…and {moves.Count - 4} more" : "") + "\nYou can undo it.",
                 };
                 card.Run = async () =>
@@ -1255,6 +1339,8 @@ public sealed class CatChat(CatHands hands)
                 var cost = Translator.Estimate(contents.Text.Length);
                 var card = new PlanItem($"Translate {Path.GetFileName(path)} into {language}", [])
                 {
+                    // More than a few cents: say so first.
+                    Now = cost <= 0.10,
                     Detail = $"About {contents.Text.Length:N0} characters{(contents.Pages > 0 ? $" ({contents.Pages} pages)" : "")}; with your Claude key that's {(cost < 0.01 ? "under a cent" : $"about ${cost:0.00}")}. Saved as a new Word file; the original stays.",
                 };
                 card.Run = async () =>
@@ -1276,6 +1362,7 @@ public sealed class CatChat(CatHands hands)
                     ? $"Copy {Path.GetFileName(paths[0].TrimEnd('\\'))} to {PlaceName(to)}"
                     : $"Copy {paths.Count} items to {PlaceName(to)}", [])
                 {
+                    Now = paths.Count <= ManyFiles,
                     Detail = Directory.Exists(folder) ? "The originals stay where they are; nothing is replaced." : $"Into {folder} (a new folder). The originals stay where they are.",
                 };
                 card.Run = async () =>
@@ -1290,6 +1377,8 @@ public sealed class CatChat(CatHands hands)
     }
 
     public const int CountdownSeconds = 5;
+    /// <summary>More files than this and it asks first, even though nothing is lost.</summary>
+    const int ManyFiles = 50;
 
     void StartCountdown(PlanItem plan)
     {
@@ -1492,7 +1581,8 @@ public sealed class CatChat(CatHands hands)
         for (int i = 0; i < steps.Count - 1; i++)
             if (steps[i].Action.Editor != null)
                 return (null, $"Step {i + 1} ({steps[i].Action.Id}) opens a window, so it has to be the last step.");
-        return (new PlanItem(summary, steps), null);
+        // Always new files, never the originals: no question, unless it's a lot of them.
+        return (new PlanItem(summary, steps) { Now = steps.Max(s => s.Files.Count) <= ManyFiles }, null);
     }
 
     // ---- Tools ----

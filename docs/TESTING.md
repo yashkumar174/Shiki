@@ -29,6 +29,9 @@ Press means tap and let go; hold means keep it down.
 - [ ] Ask "what's the battery", "volume 30", "dark mode on": instant, no card.
 - [ ] Ask (Claude) "find the cheapest bus from Bangalore to Goa": the answer has link buttons under it (redbus.in, goibibo.com…), one bubble.
 - [ ] Say "I live in Jamshedpur", then ask "find a bus to Goa tomorrow": it starts from Jamshedpur.
+- [ ] "Close Spotify", "lock my PC": done at once, no card. "Restart my PC": a card; say no.
+- [ ] "Tidy my downloads": done at once, with Undo on the card. "Compress my newest photo and WhatsApp it to Riya" (someone new): the photo is compressed, then one card before it's sent.
+- [ ] `Shiki.exe --agent-test asks`: what asks and what doesn't; the log ends "0 failed" (free).
 - [ ] Dictation: in Notepad, use "Type by voice" from the bar and speak; the words are typed where the cursor is.
 
 ## 3. Doing things on websites (Claude)
@@ -40,7 +43,7 @@ Press means tap and let go; hold means keep it down.
 - [ ] "Log in to github with password test1234": it refuses to type the password.
 - [ ] Press Stop on the pill during a task: it stops.
 - [ ] "Find the cheapest wireless earbuds under 2000 on Flipkart": the browser starts **at once** (no card, no wait for the chat) and the answer comes into the chat.
-- [ ] "Book a bus to Goa on redbus" or "order me a kettle from Amazon": a **card** comes first (anything that sends, books, buys or deletes still asks).
+- [ ] "Book a bus to Goa on redbus": it starts **at once**, with no card, and asks only before the booking itself, with the details.
 - [ ] Ask something in the chat that needs a site the cat looks at ("use my browser to check the top story on Hacker News"): it starts without a card.
 
 ### In desktop apps

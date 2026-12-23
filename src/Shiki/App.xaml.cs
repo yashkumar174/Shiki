@@ -1823,7 +1823,6 @@ public partial class App : Application
         StartAgent = StartAgent,
         StartWebAgent = StartWebAgent,
         WhereNote = () => Where.Note(_settings),
-        WebBrowser = () => BrowserBridge.Current is { Connected: true } b ? b.Browser ?? "your browser" : null,
         SendWhatsApp = SendWhatsApp,
         Quick = VoiceCommand,
         CountdownSends = () => _settings.CountdownSends,
@@ -3449,6 +3448,14 @@ public partial class App : Application
             var opened = Apps.Open(app.Name);
             return () => Chat.Say(new CatDid("\uE8A7", opened));
         }
+        // "Close Spotify": like its own X button, so there's nothing to confirm (it asks about unsaved work itself).
+        if (Apps.NamedToClose(words) is { } toClose)
+            return async () =>
+            {
+                var closed = await System.Threading.Tasks.Task.Run(() => Apps.Close(toClose));
+                Chat.Say(new CatDid("\uE8BB", closed));
+                Chat.Note(closed);
+            };
         return null;
     }
 

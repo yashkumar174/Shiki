@@ -81,6 +81,9 @@ public sealed class WebAgent : IAgentStatus
     /// <summary>A click or Enter that sends something out, spends, books or deletes: needs a yes first.</summary>
     static readonly Regex Risky = new(@"\b(send|submit|post|publish|pay|buy|purchase|order|place order|checkout|check out|book|reserve|confirm|delete|remove|cancel (my )?(order|booking|subscription)|unsubscribe|subscribe|transfer|apply|sign up|register|accept|agree|share|upload|save changes|proceed to pay)\b", RegexOptions.IgnoreCase);
 
+    /// <summary>Whether a button with these words waits for the person's yes.</summary>
+    internal static bool Asks(string label) => Risky.IsMatch(label);
+
     static string System() => """
         You are Shiki's helper, working in a tab of the person's own web browser (they're signed in to their sites as usual) to do the task they asked for. You see each page as text: its title, address, and a numbered list of what can be used ("[12] button "Search"", "[13] textbox "From" = "Delhi"") with the page's text between. You act by number. The person can watch the tab and press Stop at any time.
 

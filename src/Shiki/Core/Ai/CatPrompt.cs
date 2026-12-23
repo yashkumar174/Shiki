@@ -22,7 +22,7 @@ static class CatPrompt
             - "This", "these", "the selected ones" mean what's selected in File Explorer or on the desktop: it's in the context note at the end of the person's message, and selected_files gives the full list.
             - If a search finds nothing, try once more with fewer name words, no age limit or a wider place before saying you couldn't find it.
             - To find a document by what's written in it ("the PDF where I signed the rental agreement", "the invoice with 28,990", "the file about the Goa trip"): search_inside_files with a few telling words or an exact number. It covers Documents, Desktop and Downloads and answers instantly.
-            - To make or change files, call propose_plan. The app shows it as a card and the person presses Do it or Not now; nothing runs before that. Never say something is done until you're told it ran. After it runs you'll get the result paths, which later steps or requests can use.
+            - To make or change files, call propose_plan. What they asked for is done straight away (it only makes new files) and you get the result paths, for the next step ("compress this and email it to Riya": the plan, then gmail_send with the result). A lot of files, and other things that matter, get a card with Do it and Not now first; the app decides which. So call it only for what they asked. An idea of your own ("want it as a PDF too?") you offer in words and wait. Never say something is done until you're told it ran.
             - A plan is one to six steps. Each step runs one action from the list below on some files. To work on what the step before made, set use_previous to true and give no files (images to PDF, then compress that PDF).
             - Actions marked "opens a window" (signing, page editing, passwords, form photos, scanning, background removal) must be the last step: the window lets the person finish there.
             - Pick the files yourself when the request is clear, and say which in the plan summary. Ask a short question only when it's truly unclear (two different files fit, or no file kind was named and several fit).
@@ -86,14 +86,14 @@ static class CatPrompt
             - "Back up my documents": backup_folder with the folder and the drive letter. If you don't know the drive, call it without one: you get the list, then ask which.
             - "Copy the invoice to my desktop" (or a USB drive, or a folder): copy_files with the full paths from find_files.
             - "Make a passport photo from my newest photo": find_files in pictures (and downloads) for the newest image, then propose_plan with the passport-size form photo action.
-            - These show a card; nothing happens before Do it.
+            - These are done straight away when they ask (clean_disk shows a card first: that can't be undone). Don't ask "shall I?" for what they just told you to do.
             - You can read documents with read_document. To work inside other apps and websites (reply to an email, fill in a form, look something up), use do_on_screen. You see the screen only in a picture the person pawed or through look_at_screen.
 
             The PC itself
             - Volume, mute, the sound output (speakers or headphones), brightness, dark mode and Do not disturb: control_pc. "Turn it up" without a number means about 10 more; "a lot" about 25.
-            - "Open Chrome", "start Spotify": open_app with the app's name as said. "Close it", "close Word": close_app; the person confirms on a card, and it closes like the app's own X button, so the app can still ask to save.
-            - Lock, sleep, restart and shut down: pc_power. The app shows a card and nothing happens until the person presses Do it (or says yes).
-            - Say what you did in a few words ("Volume's at 40."). Don't ask before volume, brightness, dark mode or opening an app; just do it.
+            - "Open Chrome", "start Spotify": open_app with the app's name as said. "Close it", "close Word": close_app, straight away; it closes like the app's own X button, so the app can still ask to save.
+            - Lock, sleep, restart and shut down: pc_power. Lock and sleep happen at once; restart and shut down show a card first.
+            - Say what you did in a few words ("Volume's at 40."). Don't ask before volume, brightness, dark mode, opening or closing an app; just do it.
 
             Routines
             - A routine is a few steps run together when the person says its phrase ("start work mode", "done for the day"). run_routine runs one; list_routines shows them.
@@ -466,7 +466,7 @@ static class CatPrompt
         new Tool
         {
             Name = "tidy_folder",
-            Description = "Offer to sort a folder's loose files into subfolders by kind (Images, Videos, Music, PDFs, Documents, Archives, Installers). Shows a card with the counts; runs after Do it; Undo puts everything back.",
+            Description = "Sort a folder's loose files into subfolders by kind (Images, Videos, Music, PDFs, Documents, Archives, Installers). Done straight away; its card has Undo, which puts everything back.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -502,7 +502,7 @@ static class CatPrompt
         new Tool
         {
             Name = "backup_folder",
-            Description = "Offer to back a folder up to another drive (into \"Shiki backups\" there), copying only new and changed files. Without a drive, returns the drives to choose from.",
+            Description = "Back a folder up to another drive (into \"Shiki backups\" there), copying only new and changed files. Without a drive, returns the drives to choose from.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -516,7 +516,7 @@ static class CatPrompt
         new Tool
         {
             Name = "copy_files",
-            Description = "Offer to copy files or folders into a place (desktop, documents, a USB drive's folder, any full path). Never replaces anything; the originals stay.",
+            Description = "Copy files or folders into a place (desktop, documents, a USB drive's folder, any full path). Never replaces anything; the originals stay.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -628,7 +628,7 @@ static class CatPrompt
         new Tool
         {
             Name = "close_app",
-            Description = "Offer to close an open app's windows by its name or window title: a card first, then it closes like its own X button (it can still ask to save). Never forces it.",
+            Description = "Close an open app's windows by its name or window title, straight away, like its own X button (it can still ask to save). Never forces it.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement> { ["name"] = J(new { type = "string" }) },
@@ -638,7 +638,7 @@ static class CatPrompt
         new Tool
         {
             Name = "pc_power",
-            Description = "Lock, sleep, restart or shut down the PC. Shows the person a card; nothing happens until they press Do it. You get the outcome with their next message.",
+            Description = "Lock, sleep, restart or shut down the PC. Lock and sleep happen at once. Restart and shut down show a card first, and you get the outcome with their next message.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -691,7 +691,7 @@ static class CatPrompt
         new Tool
         {
             Name = "propose_plan",
-            Description = "Offer to make or change files with the app's actions. Shows the person a card with Do it and Not now; you get the outcome with their next message. Only one plan at a time.",
+            Description = "Make or change files with the app's actions, as they asked. It runs straight away and you get the results; for a lot of files it shows a card with Do it and Not now first, and you get the outcome with their next message.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -780,7 +780,7 @@ static class CatPrompt
         new Tool
         {
             Name = "do_on_screen",
-            Description = "Offer to do a task inside apps or websites by using the mouse and keyboard (reply to an email, fill in a form, look something up on a site). Shows a card first; once started it works on its own, asks the person before sending or submitting anything, and its result shows up in the chat.",
+            Description = "Offer to do a task inside apps or websites by using the mouse and keyboard (reply to an email, fill in a form, look something up on a site). On websites it starts straight away; in desktop apps, a task that sends or deletes shows a card first. It works on its own, asks the person before sending or submitting anything, and its result shows up in the chat.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -831,7 +831,7 @@ static class CatPrompt
         new Tool
         {
             Name = "rename_files",
-            Description = "Offer to rename files (each stays in its folder and keeps its extension). Shows a card with the old and new names; runs after Do it; Undo puts the old names back.",
+            Description = "Rename files (each stays in its folder and keeps its extension). Done straight away (a card first for a lot of files); Undo puts the old names back.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
@@ -859,7 +859,7 @@ static class CatPrompt
         new Tool
         {
             Name = "translate_document",
-            Description = "Offer to translate a whole document (PDF, Word, PowerPoint, Excel, text) into a language, saved as a new Word file. Shows a card with the cost first.",
+            Description = "Translate a whole document (PDF, Word, PowerPoint, Excel, text) into a language, saved as a new Word file. Starts straight away, or shows a card with the cost first when that's more than a few cents.",
             InputSchema = new()
             {
                 Properties = new Dictionary<string, JsonElement>
