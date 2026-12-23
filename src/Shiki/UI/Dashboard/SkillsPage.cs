@@ -75,6 +75,7 @@ public sealed class SkillsPage(DashKit k, DashboardHost host)
         ("Files", "Anything that changes files shows a card first; tidying and renaming have Undo.",
         [
             new("tidy my downloads", "Sorts loose files into Images, Videos, PDFs and more.", How.Ask),
+            new("free up some disk space", "Finds what's safe to delete and shows how much. Nothing goes before you say yes.", How.Ask),
             new("what's eating my disk space?", "Free space, the biggest folders and files, and what to do.", How.Ask),
             new("find my newest PDF", "Searches your usual folders.", How.Ask),
             new("find the document where I paid the deposit", "Searches inside your documents by their words or numbers, instantly.", How.Ask),

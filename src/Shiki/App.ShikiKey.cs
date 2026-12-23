@@ -207,6 +207,7 @@ public partial class App
             new(_captions != null ? "Turn off live captions" : "Live captions", "\uED1E", () => { if (_captions != null) StopCaptions(); else StartCaptions(null); }, "captions subtitles translate audio"),
             new("Connect my phone", "\uE8EA", () => ShowPhoneConnect(), "phone iphone android photos transfer pair"),
             new("Recordings", "\uE714", () => ShowDashboard(DashPage.Recordings), "recordings videos screen recording saved"),
+            new("Free up disk space", "\uEDA2", () => ShowDashboard(DashPage.Disk), "disk full space clean cleanup storage delete temporary cache recycle bin c drive"),
             new("Photos from my phone", "\uE91B", () => ShowDashboard(DashPage.Phone), "phone gallery photos videos"),
             new("Connect my browser", "\uE774", ShowBrowserSetup, "chrome edge extension browser web"),
             new("My tasks", "\uE73A", () => ShowDashboard(DashPage.Tasks), "todo tasks reminders list"),

@@ -13,6 +13,7 @@ Shiki is a Windows desktop assistant: a small cat on your screen that converts a
 ## What stays on your PC
 
 - Your files. Conversions, compression, PDF tools, renaming, tidying and backups all happen on your PC.
+- The disk clean-up: it looks at file sizes and dates on your PC and deletes only after your yes. If you ask the cat about your disk in words, the sizes, and the names of the biggest files and folders, go to Claude like any other request.
 - Settings, history, tasks, routines, meeting notes and the cat's log, in your Windows user folder (`%LOCALAPPDATA%\Shiki`).
 - Your voiceprint for "only my voice wakes the cat", made and compared on your PC.
 - Speech recognition with Whisper, when you choose it instead of Deepgram.

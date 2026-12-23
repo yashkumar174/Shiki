@@ -79,6 +79,9 @@ public sealed class Settings
     public bool OfferNotes { get; set; } = true;
     /// <summary>A new download that's probably wanted another way (HEIC, a huge video, an archive): suggest it.</summary>
     public bool SuggestDownloads { get; set; } = true;
+    /// <summary>A note when the Windows drive is nearly full, with what can safely go (every three days at most).</summary>
+    public bool WarnDiskFull { get; set; } = true;
+    public DateTime LastDiskWarning { get; set; }
     /// <summary>The cat says a short line now and then (welcome back, what a job saved).</summary>
     public bool Quips { get; set; } = true;
     /// <summary>Hide card numbers, Aadhaar, PAN, passwords and keys in text before it goes to Claude.</summary>

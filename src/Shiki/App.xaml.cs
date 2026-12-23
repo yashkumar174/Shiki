@@ -1246,6 +1246,8 @@ public partial class App : Application
         _pc.FileArrived += AutoConvert;
         _pc.CameBack += () => { _buddy?.WelcomeBack(); ComeBackQuip(); };
         _pc.Downloaded += SuggestFor;
+        _diskCheck.Tick += (_, _) => { _diskCheck.Interval = TimeSpan.FromMinutes(30); _ = CheckDisk(); };
+        _diskCheck.Start();
         _buddy?.SetPcState(_pc.BatteryLow, _pc.Busy);
         _levelCheck.Tick += (_, _) => CheckLevel();
         _levelCheck.Start();
@@ -1336,6 +1338,7 @@ public partial class App : Application
                 new SettingSwitch("Remember how tasks were done", "When a website or app task goes well, the way there (the words of your request, the sites and apps, and button names, never what was typed) is kept on this PC, so the next one like it is quicker. Switching this off forgets them all.", () => _settings.RememberRoutes, () => { _settings.RememberRoutes = !_settings.RememberRoutes; Core.Ai.AgentRoutes.On = _settings.RememberRoutes; if (!_settings.RememberRoutes) Core.Ai.AgentRoutes.Forget(); _settings.Save(); }, "privacy"),
                 new SettingSwitch("Privacy guard", "Card numbers, Aadhaar and PAN numbers, passwords and keys in documents or copied text are hidden on this PC before anything goes to Claude.", () => _settings.PrivacyGuard, () => { _settings.PrivacyGuard = !_settings.PrivacyGuard; Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard; _settings.Save(); }, "privacy"),
                 new SettingSwitch("Suggest what to do with downloads", "A HEIC photo, a huge video, an archive: one tap to fix it. Worked out on this PC.", () => _settings.SuggestDownloads, () => { _settings.SuggestDownloads = !_settings.SuggestDownloads; _settings.Save(); }, "files"),
+                new SettingSwitch("Tell me when the disk is nearly full", "A note with how much can safely go, every three days at most. Nothing is deleted unless you say so.", () => _settings.WarnDiskFull, () => { _settings.WarnDiskFull = !_settings.WarnDiskFull; _settings.Save(); }, "files"),
                 new SettingSwitch($"{CatName} says a word now and then", "Welcome back, what a job saved, your tasks for today. Never over full-screen apps.", () => _settings.Quips, () => { _settings.Quips = !_settings.Quips; _settings.Save(); }, "cat"),
                 new SettingSwitch("Keep meeting recordings", "Also save a meeting's sound (M4A, with your recordings). Off: only the notes and the transcript stay.", () => _settings.KeepMeetingAudio, () => { _settings.KeepMeetingAudio = !_settings.KeepMeetingAudio; _settings.Save(); }, "meetings"),
             ],
@@ -1581,6 +1584,7 @@ public partial class App : Application
                 RewriteNotes = meeting => _ = RewriteNotes(meeting),
                 MakeQr = () => ShowQr(""),
                 Paste = PasteToCat,
+                FreeSpace = () => ShowDashboard(DashPage.Disk),
                 OpenSettings = ShowSettings,
                 ExplorerMenuOn = ContextMenuRegistrar.IsRegistered,
                 AddExplorerMenu = () => { if (!ContextMenuRegistrar.IsRegistered()) ToggleExplorerMenu(); },
@@ -2334,6 +2338,40 @@ public partial class App : Application
             ("Not now", () => toast!.CloseAnimated()));
         ToastHost.Show(toast);
         AiLog.Write("suggested", $"{action.Id} for {file}");
+    }
+
+    readonly DispatcherTimer _diskCheck = new() { Interval = TimeSpan.FromMinutes(4) };
+    bool _checkingDisk;
+
+    /// <summary>The Windows drive is nearly full: say so, with what can safely go.</summary>
+    async System.Threading.Tasks.Task CheckDisk()
+    {
+        if (!_settings.WarnDiskFull || _checkingDisk || _buddy?.FullScreenNow == true || DateTime.Now - _settings.LastDiskWarning < TimeSpan.FromDays(3)) return;
+        try
+        {
+            var (free, total) = DiskCare.Room();
+            if (!DiskCare.Low(free, total)) return;
+            _checkingDisk = true;
+            var safe = await System.Threading.Tasks.Task.Run(() => DiskCare.Scan(DiskCare.Places.Real, default).Where(f => f.Spot.Ticked && f.Blocked == null).Sum(f => f.Bytes));
+            if (_buddy?.FullScreenNow == true) return;
+            _settings.LastDiskWarning = DateTime.Now;
+            _settings.Save();
+            ToastHost.Show(DiskNote(free, safe));
+            AiLog.Write("disk note", $"{FileChores.Size(free)} free, {FileChores.Size(safe)} can go");
+        }
+        catch (Exception ex) { Log.Error("Checking the disk", ex); }
+        finally { _checkingDisk = false; }
+    }
+
+    ToastWindow DiskNote(long free, long safe)
+    {
+        ToastWindow? toast = null;
+        bool much = safe > 300L << 20;
+        toast = ToastWindow.Message($"{DiskCare.Drive.TrimEnd('\\')} is nearly full: {FileChores.Size(free)} left",
+            much ? $"About {FileChores.Size(safe)} of leftovers can safely go. Have a look before anything is deleted." : "There's little to delete safely, but I can show you what's big.", null,
+            (much ? "See what can go" : "Show what's big", () => { toast!.CloseAnimated(); ShowDashboard(DashPage.Disk); }),
+            ("Not now", () => toast!.CloseAnimated()));
+        return toast;
     }
 
     DateTime _lastQuip = DateTime.MinValue;

@@ -294,7 +294,7 @@ public static class FileChores
         return SHQueryRecycleBin(null, ref info) == 0 ? (info.i64Size, info.i64NumItems) : null;
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    [StructLayout(LayoutKind.Sequential)]
     struct SHQUERYRBINFO
     {
         public int cbSize;

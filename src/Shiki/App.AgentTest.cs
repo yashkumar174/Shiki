@@ -38,6 +38,18 @@ public partial class App
             case "controls":
                 await ControlsTest();
                 break;
+            case "disk":
+                await Task.Run(DiskTest);
+                break;
+            case "disk-look":
+                await DiskLook();
+                break;
+            case "disk-page" when args.Length > 1:
+                DiskPictures(args[1]);
+                break;
+            case "disk-ask" when args.Length > 1:
+                await DiskAsk(string.Join(" ", args[1..]));
+                break;
             case "routes":
                 RoutesTest();
                 break;

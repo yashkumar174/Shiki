@@ -786,7 +786,7 @@ public sealed class CatChat(CatHands hands)
                     AiLog.Write("plan", card.Summary);
                     continue;
                 }
-                if (use.Name is "tidy_folder" or "backup_folder" or "copy_files" or "rename_files" or "translate_document" or "close_app" or "do_on_screen" or "gmail_send" or "whatsapp_send" or "calendar_invite" or "calendar_move" or "calendar_delete")
+                if (use.Name is "tidy_folder" or "clean_disk" or "backup_folder" or "copy_files" or "rename_files" or "translate_document" or "close_app" or "do_on_screen" or "gmail_send" or "whatsapp_send" or "calendar_invite" or "calendar_move" or "calendar_delete")
                 {
                     if (waitForPerson && _plan is not { Steps.Count: 0, Run: not null, Ask: null })
                     {
@@ -1013,6 +1013,24 @@ public sealed class CatChat(CatHands hands)
                     card.Outputs = [folder];
                     return outcome;
                 };
+                return (card, null);
+            }
+            case "clean_disk":
+            {
+                var what = Str(input, "what") ?? "leftovers";
+                var at = DiskCare.Places.Real;
+                var all = await Task.Run(() => DiskCare.Scan(at, CancellationToken.None));
+                var chosen = all.Where(f => f.Blocked == null && (f.Spot.Way == DiskCare.Way.Bin ? what is "recycle_bin" or "both" : what != "recycle_bin" && f.Spot.Ticked)).ToList();
+                var waiting = what == "recycle_bin" ? "" : string.Join(" ", all.Where(f => f.Blocked != null).Select(f => $"{f.Spot.Name} ({FileChores.Size(f.Bytes)}): {f.Blocked}"));
+                if (chosen.Count == 0) return (null, what == "recycle_bin" ? $"The Recycle Bin on {DiskCare.Drive.TrimEnd('\\')} is empty." : $"There's nothing worth deleting safely. {waiting} disk_space shows what's big.");
+                bool bin = chosen.Any(f => f.Spot.Way == DiskCare.Way.Bin);
+                var card = new PlanItem(chosen is [{ Spot.Way: DiskCare.Way.Bin }] ? $"Empty the {chosen[0].Spot.Name} ({FileChores.Size(chosen[0].Bytes)})" : $"Free up {FileChores.Size(chosen.Sum(f => f.Bytes))} on {DiskCare.Drive.TrimEnd('\\')}", [])
+                {
+                    Detail = string.Join("\n", chosen.Select(f => $"{FileChores.Size(f.Bytes)}: {f.Spot.Name}")) + (waiting.Length > 0 ? $"\nNot now: {waiting}" : ""),
+                    Fine = bin ? "Deleted for good: what's in the Recycle Bin can't be put back afterwards." : "Deleted for good, but apps make these again when they need them. Your own files aren't touched.",
+                };
+                var ids = chosen.Select(f => f.Spot.Id).ToList();
+                card.Run = async () => UI.Dashboard.DiskPage.Say(await Task.Run(() => DiskCare.Clean(at, ids, null, CancellationToken.None)));
                 return (card, null);
             }
             case "backup_folder":

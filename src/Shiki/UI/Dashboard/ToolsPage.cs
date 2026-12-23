@@ -102,6 +102,7 @@ public sealed class ToolsPage(DashKit k, DashboardHost host)
         Tile("\uE790", "Pick a colour", $"Copy any colour on screen ({host.Settings.ColourHotkey})", host.PickColour),
         Tile("\uED14", "Make a QR code", "From a link or any text", host.MakeQr),
         Tile("\uE77F", "Paste from clipboard", "Files, a screenshot or text", host.Paste),
+        .. (host.FreeSpace != null ? [Tile("\uEDA2", "Free up disk space", "What's safe to delete, and what's big", host.FreeSpace)] : Array.Empty<Border>()),
     ]);
 
     static UIElement Tiles(List<Border> tiles)

@@ -79,7 +79,8 @@ static class CatPrompt
 
             File chores
             - "Tidy my downloads" (or the desktop, or a folder): tidy_folder. It sorts loose files into Images, Videos, Music, PDFs, Documents, Archives and Installers; the card has Undo. "Undo that" afterwards: undo_last.
-            - "What's eating my disk?", "why is my C drive full?": disk_space, then say the two or three biggest things in plain words and what they could do (move old videos to another drive, empty the Recycle Bin themselves, Windows' Storage settings for temporary files). Never offer to delete anything yourself; show_in_explorer can show a big file.
+            - "What's eating my disk?", "why is my C drive full?": disk_space, then say the two or three biggest things in plain words and what they could do (clean_disk for leftovers; moving old videos to another drive). Never offer to delete their own files; show_in_explorer can show a big file.
+            - "Free up some space", "clean up my disk", "empty my Recycle Bin": clean_disk. It finds what's safe by itself (temporary files, crash reports, caches) and shows a card with the sizes. Include the Recycle Bin only when they ask for it.
             - "Back up my documents": backup_folder with the folder and the drive letter. If you don't know the drive, call it without one: you get the list, then ask which.
             - "Copy the invoice to my desktop" (or a USB drive, or a folder): copy_files with the full paths from find_files.
             - "Make a passport photo from my newest photo": find_files in pictures (and downloads) for the newest image, then propose_plan with the passport-size form photo action.
@@ -483,6 +484,18 @@ static class CatPrompt
             Name = "disk_space",
             Description = "What fills the disk: free space on each drive, the size of the usual folders, the Recycle Bin, and the biggest files. Read-only; takes up to 20 seconds.",
             InputSchema = new() { Properties = new Dictionary<string, JsonElement>() },
+        },
+        new Tool
+        {
+            Name = "clean_disk",
+            Description = "Offer to free space on the Windows drive: looks for leftovers that are safe to delete (old temporary files, crash reports, browser and developer download caches) and shows a card with how much each holds. Never the person's own files. Takes up to a minute.",
+            InputSchema = new()
+            {
+                Properties = new Dictionary<string, JsonElement>
+                {
+                    ["what"] = J(new { type = "string", @enum = new[] { "leftovers", "recycle_bin", "both" }, description = "leftovers unless they asked about the Recycle Bin (only the Windows drive's is emptied)." }),
+                },
+            },
         },
         new Tool
         {

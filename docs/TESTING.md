@@ -98,7 +98,15 @@ Press means tap and let go; hold means keep it down.
 
 - [ ] Start a call: the offer to take notes appears; take notes for a minute, stop: the summary and to-dos appear on the Meetings page.
 
-## 10. Updates and settings
+## 10. Disk clean-up
+
+- [ ] Alt+Space → "free up disk space": the page shows what can go, with sizes; Chrome's part says to close Chrome while it's open.
+- [ ] Untick a row: the button's number goes down. Free up → Cancel: nothing changes. Free up → Delete: it says how much was freed.
+- [ ] Say "free up some space": a card with the sizes; nothing is deleted until Do it.
+- [ ] "Show" on a big file opens its folder with the file selected.
+- [ ] `Shiki.exe --agent-test disk`: the clean-up on made-up folders with traps; the log ends "0 failed".
+
+## 11. Updates and settings
 
 - [ ] Settings → Update by itself is on; when a new version is out, a note says "Shiki X is ready" with Restart now.
 - [ ] Settings → Know my town, Privacy guard and the other switches change what they say.

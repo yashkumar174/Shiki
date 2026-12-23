@@ -77,9 +77,11 @@ public sealed class DashboardHost
     public Action<IReadOnlyList<string>, int>? ShowViewer { get; set; }
     /// <summary>The details of one photo or video (from the player's "i"; set by the dashboard itself).</summary>
     public Action<string>? ShowDetails { get; set; }
+    /// <summary>Opens the Disk space page.</summary>
+    public Action? FreeSpace { get; init; }
 }
 
-public enum DashPage { Home, Ask, Tools, History, Meetings, Tasks, Skills, Cats, Levels, Phone, Recordings }
+public enum DashPage { Home, Ask, Tools, History, Meetings, Tasks, Skills, Cats, Levels, Phone, Recordings, Disk }
 
 /// <summary>
 /// The main window: a folder. Its tab (the cat and Shiki) sits top left and flows down into one
@@ -701,6 +703,7 @@ public sealed class DashboardWindow : Window
         DashPage.Levels => new LevelsPage(_k, _host).Build(),
         DashPage.Phone => (_phonePage = new PhonePage(_k, _host)).Build(),
         DashPage.Recordings => new RecordingsPage(_k, _host).Build(),
+        DashPage.Disk => new DiskPage(_k).Build(),
         _ => new HomePage(_k, _host, () => Show(DashPage.History), () => { _historySearch = ""; Show(DashPage.History); }, RebuildInPlace,
             SetupCard, () => Show(DashPage.Cats), Show).Build(),
     };
