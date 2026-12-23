@@ -28,6 +28,8 @@ public interface IAgentScreen
     void Type(string text);
     void Key(string combo, int repeat);
     void HoldKey(string combo, double seconds);
+    /// <summary>One line drawn with the mouse held down, through all these points (one point: a dot).</summary>
+    Task Stroke(IReadOnlyList<(double X, double Y)> points, CancellationToken ct);
 }
 
 /// <summary>What the agent asks the person, and how they answered.</summary>
@@ -139,6 +141,8 @@ public sealed class ComputerAgent : IAgentStatus
         - To open a website, use open_website with its full address (Gmail is https://mail.google.com) rather than typing into the address bar. To start an app, use open_app.
         - If the app or site the task needs is already on screen, use it as it is; open something only when it isn't there.
         - Email: use the email the person already has open (Gmail, Outlook on the web, a mail app). Write the message as asked, in their voice, short and polite.
+        - The task leaves something open (what to write, how to draw it)? Decide yourself, and do it well. Never ask about it.
+        - Drawing (Paint, a whiteboard, any canvas): use draw, with SVG paths in the pixels of the latest screenshot; it follows curves exactly, unlike dragging. Choose the brush and colour first, by their numbers from the list. Plan the whole picture, then do it all in one turn: brush, colour, draw, next colour, draw…, then the filling in. You get a picture of it at the end of the turn. Make it big, filling most of the canvas, easy to recognise, with well-placed details, and coloured in (unless they want a sketch or an outline): draw each shape's outline closed (Z), then choose the app's fill tool, and for each colour choose it and left_click once inside each shape, away from its lines. Leave nothing white that has a colour in real life (walls, a trunk, the sky). Where one shape is in front of another, outline only the part of the back one that shows (a sun behind a mountain: just its arc above the slope), so no lines cross inside a shape and one click fills it. When the picture comes, fix what clearly went wrong, once, then finish.
         - Keep to the task. Don't open other things, change settings, or close the person's windows unless the task needs it.
         - When it's done (or can't be done), call done with one or two plain sentences saying what happened.
 
@@ -234,6 +238,11 @@ public sealed class ComputerAgent : IAgentStatus
                 Required = ["name"],
             },
         },
+        Make("draw", "Draw on a canvas with the mouse, in the brush and colour that are chosen in the app: one smooth line per path. Needs a screenshot first, to know where the canvas is.", new
+        {
+            area = new { type = "array", items = new { type = "integer" }, description = "The canvas in the latest screenshot, a little inside its edges: [left, top, right, bottom]. Nothing is drawn outside it." },
+            paths = new { type = "array", items = new { type = "string" }, description = "SVG path data (M L H V C S Q T A Z), in screenshot pixels, one line or shape each, in the order to draw them. A circle: \"M 300 200 A 50 50 0 1 1 300 300 A 50 50 0 1 1 300 200 Z\"." },
+        }, "area", "paths"),
         new Tool
         {
             Name = "done",
@@ -258,8 +267,17 @@ public sealed class ComputerAgent : IAgentStatus
             // The window in front goes along with the task: no turn spent on looking first.
             var first = _controls != null ? "\n\n" + await _controls.Read(_stop.Token) : "";
             var hint = AgentRoutes.Hint("desktop", task);
-            _messages.Add(new UserMessageParam { Content = $"The task: {task}{hint}{first}" });
-            if (first.Length > 0) _older.Add((0, [new TextBlockParam { Text = $"The task: {task}{hint}\n\n(The window that was in front then is left out now.)" }], false, true, false));
+            // A drawing app says where its buttons are but not what's on the canvas: its picture goes along too.
+            bool canvas = Canvas(first);
+            List<ContentBlockParam> opening = [new TextBlockParam { Text = $"The task: {task}{hint}{first}" }];
+            if (canvas)
+            {
+                Pictures++;
+                opening.Add(new TextBlockParam { Text = "The screen now:" });
+                opening.Add(Image(_screen.Screenshot()));
+            }
+            _messages.Add(new UserMessageParam { Content = opening });
+            if (first.Length > 0) _older.Add((0, [new TextBlockParam { Text = $"The task: {task}{hint}\n\n(The window that was in front then is left out now.)" }], canvas, true, false));
             bool anyNo = false;
             for (int turn = 0; turn < MaxTurns; turn++)
             {
@@ -284,6 +302,7 @@ public sealed class ComputerAgent : IAgentStatus
                 // The last action, if it changed the window and its list is still to come.
                 (string ID, string Said)? unlisted = null;
                 var brief = new Dictionary<string, string>();
+                bool pictured = false, drew = false;
                 var doing = TimeSpan.Zero;
                 // Each action is done as it comes, while Claude is still writing the next.
                 var reply = await brain.Ask(System(width, height, _controls != null), _controls != null ? [.. ListTools, .. Tools] : Tools, _messages, async use =>
@@ -343,6 +362,7 @@ public sealed class ComputerAgent : IAgentStatus
                         try
                         {
                             results.Add(await Act(use.ID, use.Name, input));
+                            if (use.Name == "screenshot") drew = false;
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
@@ -399,13 +419,38 @@ public sealed class ComputerAgent : IAgentStatus
                             {
                                 renumbered = true;
                                 brief[use.ID] = $"Opened {name}. (The window it showed then is left out now.)";
-                                results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = await _controls.Opened(() => _openApp(name), 6000, _stop.Token) });
+                                var opened = await _controls.Opened(() => _openApp(name), 6000, _stop.Token);
+                                if (Canvas(opened))
+                                {
+                                    pictured = true;
+                                    Pictures++;
+                                    results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = new List<Block> { new TextBlockParam { Text = opened + "\n\nThe screen now:" }, Image(_screen.Screenshot()) } });
+                                }
+                                else results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = opened });
                                 break;
                             }
                             results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = _openApp(name) });
                             await Task.Delay(2500, _stop.Token);
                             break;
                         }
+                        case "draw":
+                            try
+                            {
+                                results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = await Draw(input) });
+                                drew = true;
+                                _way.Add("Draw on the canvas");
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                failed = true;
+                                Log.Info($"Agent action draw: {ex.Message}");
+                                results.Add(new ToolResultBlockParam { ToolUseID = use.ID, IsError = true, Content = $"Error: {ex.Message}" });
+                            }
+                            break;
+                        case "done" when drew:
+                            // Finished in the same turn as the drawing: it hasn't seen it yet.
+                            results.Add(new ToolResultBlockParam { ToolUseID = use.ID, Content = "Look at the picture below first. If it's right, call done again." });
+                            break;
                         case "done":
                             summary = Str(input, "summary") ?? "Done.";
                             worked = !(input.TryGetProperty("worked", out var w) && w.ValueKind == JsonValueKind.False);
@@ -425,7 +470,7 @@ public sealed class ComputerAgent : IAgentStatus
                 // Finished without calling done: whatever it last said is the summary.
                 if (reply.Uses.Count == 0)
                 {
-                    if (AgentBrain.Unsaid(reply.Said, [.. ControlTools, "ask_person", "open_app", "open_website", "done"]) is { Written: true } unsaid)
+                    if (AgentBrain.Unsaid(reply.Said, [.. ControlTools, "ask_person", "open_app", "open_website", "draw", "done"]) is { Written: true } unsaid)
                     {
                         if (unsaid.Summary is { } told) return told;
                         // An action written as words: nothing was done.
@@ -442,11 +487,18 @@ public sealed class ComputerAgent : IAgentStatus
                     if (_resume == null) _interrupted = false;
                     doing += listing.Elapsed;
                 }
+                if (drew && summary == null)
+                {
+                    pictured = true;
+                    Pictures++;
+                    results.Add(new TextBlockParam { Text = "The screen now:" });
+                    results.Add(Image(_screen.Screenshot()));
+                }
                 var uses = reply.Uses;
                 Doing += doing;
                 Log.Info($"Agent turn {turn + 1} ({brain.Now.Model}): thinking {reply.Took.TotalMilliseconds:0} ms ({reply.SentIn:N0} tokens in, {reply.Out:N0} out), doing {doing.TotalMilliseconds:0} ms ({uses.Count} actions)");
                 _messages.Add(new UserMessageParam { Content = results });
-                bool picture = uses.Any(u => u.Name is "screenshot" or "zoom");
+                bool picture = pictured || uses.Any(u => u.Name is "screenshot" or "zoom");
                 if (picture || brief.Count > 0)
                 {
                     var small = new List<ContentBlockParam>();
@@ -541,6 +593,38 @@ public sealed class ComputerAgent : IAgentStatus
                 return await controls.Switch(Str(input, "title") ?? "", ct);
         }
     }
+
+    // Apps that are mostly a canvas, by the name after the window's title in the list.
+    static readonly Regex CanvasApp = new(@"Window in front: ""[^\n]*"" \((mspaint|paintdotnet|krita|gimp[\w.-]*|photoshop|illustrator|inkscape|sketchbook)\)", RegexOptions.IgnoreCase);
+    /// <summary>For the practice canvas: treat any window as a drawing app.</summary>
+    internal bool AlwaysCanvas { get; init; }
+    bool Canvas(string listing) => AlwaysCanvas || CanvasApp.IsMatch(listing);
+
+    /// <summary>Draws the paths, one after another; Stop and a pause take effect between lines.</summary>
+    async Task<string> Draw(JsonElement input)
+    {
+        if (!input.TryGetProperty("area", out var a) || a.ValueKind != JsonValueKind.Array || a.GetArrayLength() != 4) throw new ArgumentException("area is needed: [left, top, right, bottom].");
+        var edge = a.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+        if (edge[2] - edge[0] < 10 || edge[3] - edge[1] < 10) throw new ArgumentException("That area is too small to draw in.");
+        if (!input.TryGetProperty("paths", out var p) || p.ValueKind != JsonValueKind.Array || p.GetArrayLength() == 0) throw new ArgumentException("paths is needed.");
+        // All of them are read before the first is drawn, so a mistake in one doesn't leave half a picture.
+        var strokes = SvgStrokes.Read(p.EnumerateArray().Select(v => v.GetString() ?? "").ToList(), edge[0], edge[1], edge[2], edge[3]);
+        Steps++;
+        int drawn = 0;
+        foreach (var stroke in strokes)
+        {
+            await WaitIfPaused();
+            if (_interrupted) throw new InvalidOperationException($"The person used the PC for a moment after {drawn} of {strokes.Count} lines, so things may have moved: take a new screenshot, then draw what's missing.");
+            Set("Drawing…");
+            await _screen.Stroke(stroke, _stop.Token);
+            drawn++;
+        }
+        // Let the app finish the last line before the next colour or a picture.
+        await Task.Delay(120, _stop.Token);
+        return $"Drew {drawn} line{(drawn == 1 ? "" : "s")}.";
+    }
+
+    static ImageBlockParam Image(byte[] png) => new() { Source = new Base64ImageSource { Data = Convert.ToBase64String(png), MediaType = MediaType.ImagePng } };
 
     /// <summary>Stops a press that sends, deletes, pays or the like, unless the person has just said yes. A yes is good for one.</summary>
     async Task Approve(Func<string?> risk)
@@ -659,10 +743,7 @@ public sealed class ComputerAgent : IAgentStatus
         {
             ToolUseID = id,
             ToolsetName = "computer",
-            Content = new List<Block>
-            {
-                new ImageBlockParam { Source = new Base64ImageSource { Data = Convert.ToBase64String(png), MediaType = MediaType.ImagePng } },
-            },
+            Content = new List<Block> { Image(png) },
         };
     }
 

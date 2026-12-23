@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Shiki.Core.Ai;
 
 namespace Shiki.Shell;
@@ -31,6 +32,8 @@ public sealed class RealScreen : IAgentScreen
 
     internal (int X, int Y) ToScreen(int x, int y) =>
         (_bounds.Left + (int)Math.Round(Math.Clamp(x, 0, Size.Width - 1) / _scale), _bounds.Top + (int)Math.Round(Math.Clamp(y, 0, Size.Height - 1) / _scale));
+
+    internal (double X, double Y) ToShot(double x, double y) => ((x - _bounds.Left) * _scale, (y - _bounds.Top) * _scale);
 
     public byte[] Screenshot() => Capture(_bounds, Size.Width, Size.Height, cursor: true);
 
@@ -128,6 +131,94 @@ public sealed class RealScreen : IAgentScreen
         });
     }
 
+    /// <summary>
+    /// A line drawn through all the points with the button held: at a hand's pace, so the app sees
+    /// every bend. Off the UI thread (Shiki's own windows and its mouse watch keep answering).
+    /// </summary>
+    public Task Stroke(IReadOnlyList<(double X, double Y)> points, CancellationToken ct) => Task.Run(() =>
+    {
+        var path = Pace([.. points.Select(p => (_bounds.Left + p.X / _scale, _bounds.Top + p.Y / _scale))]);
+        // The cat and its notes may stand on the canvas: the mouse goes through them meanwhile.
+        var mine = LetThrough();
+        timeBeginPeriod(1);
+        try
+        {
+            var (x, y) = path[0];
+            NativeMethods.GetWindowThreadProcessId(NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = (int)Math.Round(x), Y = (int)Math.Round(y) }), out var under);
+            NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out var front);
+            if (under != front) throw new InvalidOperationException("Another window is over the canvas there, or the drawing app isn't in front. Take a screenshot.");
+            MoveTo(x, y);
+            Thread.Sleep(20);
+            Mouse(MOUSEEVENTF_LEFTDOWN);
+            try
+            {
+                Thread.Sleep(12);
+                for (int i = 1; i < path.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    MoveTo(path[i].X, path[i].Y);
+                    Thread.Sleep(StepMs);
+                }
+                Thread.Sleep(12);
+            }
+            finally { Mouse(MOUSEEVENTF_LEFTUP); }
+            Thread.Sleep(20);
+        }
+        finally
+        {
+            timeEndPeriod(1);
+            foreach (var (window, style) in mine) SetWindowLong(window, GWL_EXSTYLE, style);
+        }
+    }, ct);
+
+    const int StepMs = 7;
+    const double StepPixels = 12;
+
+    /// <summary>The same line in steps short enough to look drawn, and without steps too small to matter.</summary>
+    internal static List<(double X, double Y)> Pace(List<(double X, double Y)> points)
+    {
+        var path = new List<(double X, double Y)> { points[0] };
+        for (int i = 1; i < points.Count; i++)
+        {
+            var (ax, ay) = path[^1];
+            var (bx, by) = points[i];
+            double far = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+            if (far < 2 && i < points.Count - 1) continue;
+            int steps = Math.Max(1, (int)Math.Ceiling(far / StepPixels));
+            for (int s = 1; s <= steps; s++) path.Add((ax + (bx - ax) * s / steps, ay + (by - ay) * s / steps));
+        }
+        return path;
+    }
+
+    /// <summary>A real mouse move (what drawing apps listen for), to a place on any monitor.</summary>
+    static void MoveTo(double x, double y)
+    {
+        var (dx, dy) = Absolute(x, y, System.Windows.Forms.SystemInformation.VirtualScreen);
+        var input = new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dx = dx, dy = dy, dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK } } };
+        SendInput(1, [input], Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>A pixel in Windows' own 0 to 65535 measure; the middle of the pixel, so it lands on that one.</summary>
+    internal static (int X, int Y) Absolute(double x, double y, Rectangle all) =>
+        ((int)((Math.Round(x) - all.Left + 0.5) * 65536 / all.Width), (int)((Math.Round(y) - all.Top + 0.5) * 65536 / all.Height));
+
+    /// <summary>Shiki's see-through windows let the mouse go through them; what each was, to put back.</summary>
+    static List<(IntPtr Window, int Style)> LetThrough()
+    {
+        var changed = new List<(IntPtr, int)>();
+        EnumWindows((window, _) =>
+        {
+            NativeMethods.GetWindowThreadProcessId(window, out var pid);
+            if (pid != Environment.ProcessId || !IsWindowVisible(window)) return true;
+            int style = GetWindowLong(window, GWL_EXSTYLE);
+            if ((style & WS_EX_LAYERED) == 0 || (style & WS_EX_TRANSPARENT) != 0) return true;
+            SetWindowLong(window, GWL_EXSTYLE, style | WS_EX_TRANSPARENT);
+            changed.Add((window, style));
+            return true;
+        }, IntPtr.Zero);
+        return changed;
+    }
+
     public void Button(bool down) => Mouse(down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP);
 
     public void Scroll(string direction, int amount, (int X, int Y)? at, string? modifiers)
@@ -206,7 +297,8 @@ public sealed class RealScreen : IAgentScreen
     // ---- Windows input ----
 
     const uint MOUSEEVENTF_LEFTDOWN = 0x0002, MOUSEEVENTF_LEFTUP = 0x0004, MOUSEEVENTF_RIGHTDOWN = 0x0008, MOUSEEVENTF_RIGHTUP = 0x0010,
-        MOUSEEVENTF_MIDDLEDOWN = 0x0020, MOUSEEVENTF_MIDDLEUP = 0x0040, MOUSEEVENTF_WHEEL = 0x0800, MOUSEEVENTF_HWHEEL = 0x1000;
+        MOUSEEVENTF_MOVE = 0x0001, MOUSEEVENTF_ABSOLUTE = 0x8000, MOUSEEVENTF_VIRTUALDESK = 0x4000, MOUSEEVENTF_MIDDLEDOWN = 0x0020, MOUSEEVENTF_MIDDLEUP = 0x0040, MOUSEEVENTF_WHEEL = 0x0800, MOUSEEVENTF_HWHEEL = 0x1000;
+    const int GWL_EXSTYLE = -20, WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20;
     const uint INPUT_MOUSE = 0, INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_EXTENDEDKEY = 0x0001;
 
     static void Mouse(uint flags, int data = 0)
@@ -261,6 +353,13 @@ public sealed class RealScreen : IAgentScreen
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
 
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc each, IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScan(char ch);

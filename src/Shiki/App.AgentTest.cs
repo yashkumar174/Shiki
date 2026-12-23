@@ -65,6 +65,18 @@ public partial class App
             case "asks":
                 await AsksTest();
                 break;
+            case "paint":
+                await PaintTest();
+                break;
+            case "strokes":
+                StrokesTest();
+                break;
+            case "acts":
+                await ActsTest(args.Length > 1 ? args[1] : null);
+                break;
+            case "draw" when args.Length > 2:
+                await DrawTest(args[1], string.Join(" ", args[2..]));
+                break;
             case "routes":
                 RoutesTest();
                 break;

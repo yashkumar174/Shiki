@@ -22,8 +22,9 @@ Shiki is a Windows desktop assistant: a small cat on your screen that converts a
 
 **Anthropic (Claude)**, with your own Claude API key, when you ask the cat something:
 - the words of your request, and the cat's earlier replies in the same conversation;
+- the name of the app you're in ("Paint", "Notepad"), so "write this here" makes sense;
 - names and paths of files involved, and the text inside a document when you ask about that document;
-- a picture of part of your screen when you point at it, or a screenshot of the window in front when you ask "what's this error?" or ask the cat to work on screen;
+- a picture of part of your screen when you point at it, or a screenshot of the window in front when you ask "what's this error?" or ask the cat to work on screen (it then also reads the names of the buttons and the text in that window);
 - the text or picture you copied, when you ask it to work on your clipboard;
 - the content of an email, when you ask about that email;
 - the text you selected, when you use writing help (fix, shorten, translate, reply);

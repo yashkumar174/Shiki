@@ -172,6 +172,7 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
 
         var all = new StringBuilder($"Window in front: \"{Clean(title, 120)}\" ({process}){(_dialog ? ", a dialog" : "")}\n");
         all.Append(body);
+        if (process == "mspaint" && screen != null && CanvasOf(root) is { } canvas) all.Append(canvas);
         if (items.Count < 3) all.Append("\n(Few controls here: this app may draw its own. A screenshot shows what's really there.)");
         if (blank > 0) all.Append($"\n({blank} empty cells not listed: to go to a cell, type its address in the Name Box and press Enter.)");
         if (left > 0) all.Append($"\n({left} more not listed: scroll, search in the app, or use a screenshot.)");
@@ -181,6 +182,18 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
             if (others.Count > 0) all.Append("\nOther open windows: " + string.Join(" | ", others));
         }
         return all.ToString();
+    }
+
+    /// <summary>Paint says exactly where its canvas is and which tool is on: in screenshot pixels, for drawing.</summary>
+    string? CanvasOf(AutomationElement root)
+    {
+        var area = root.FindFirst(TreeScope.Descendants, new AndCondition(Is(AutomationElement.AutomationIdProperty, "image"), Is(AutomationElement.ControlTypeProperty, ControlType.Group)));
+        if (area == null) return null;
+        var box = area.Current.BoundingRectangle;
+        if (box.IsEmpty || box.Width < 20 || box.Height < 20) return null;
+        var (left, top) = screen!.ToShot(box.Left, box.Top);
+        var (right, bottom) = screen.ToShot(box.Right, box.Bottom);
+        return $"\nThe canvas is at [{(int)left + 3}, {(int)top + 3}, {(int)right - 3}, {(int)bottom - 3}] in the screenshot ({Clean(area.Current.Name, 60)}).";
     }
 
     static T? Cached<T>(AutomationElement e, AutomationProperty property)
@@ -304,13 +317,14 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
         var item = Get(n);
         if (!item.Enabled) throw new InvalidOperationException($"\"{item.Name}\" is greyed out.");
         if (how is "double" or "right" or "mouse") return await WithMouse(item, how, ct);
-        var done = await Within(() => Press(item), 1500, ct);
+        // Just opened, Paint takes a while over its first colour: the next line mustn't be drawn in the old one.
+        var done = await Within(() => Press(item, _process), _process == "mspaint" ? 6000 : 1500, ct);
         if (done == null) return $"Pressed \"{item.Name}\"; the app is still busy with it.";
         return done.Length > 0 ? done : await WithMouse(item, "mouse", ct);
     }
 
     /// <summary>Presses a control through the app itself; empty when it offers no way.</summary>
-    static string Press(Item item)
+    static string Press(Item item, string process)
     {
         var e = item.Element;
         T? Can<T>(AutomationPattern pattern) where T : class => e.TryGetCurrentPattern(pattern, out var p) ? p as T : null;
@@ -323,6 +337,18 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
         {
             tick.Toggle();
             return $"\"{item.Name}\" is now {(tick.Current.ToggleState == ToggleState.On ? "on" : "off")}.";
+        }
+        // Paint's brush and select tools look like options, but only a press switches to them.
+        if (item.Type == ControlType.RadioButton && Can<InvokePattern>(InvokePattern.Pattern) is { } tool)
+        {
+            tool.Invoke();
+            return $"Pressed \"{item.Name}\".";
+        }
+        // A tool that's already chosen stays chosen: pressing its switch again would turn it off in some apps.
+        if (item.Type == ControlType.Button && process == "mspaint" && Can<TogglePattern>(TogglePattern.Pattern) is { } choice)
+        {
+            if (choice.Current.ToggleState != ToggleState.On) choice.Toggle();
+            return $"\"{item.Name}\" is chosen.";
         }
         if ((item.Type == ControlType.RadioButton || item.Type == ControlType.TabItem || item.Type == ControlType.ListItem || item.Type == ControlType.TreeItem || item.Type == ControlType.DataItem)
             && Can<SelectionItemPattern>(SelectionItemPattern.Pattern) is { } pick)
@@ -607,6 +633,25 @@ public sealed class AppWindow(RealScreen? screen, IntPtr only = default) : IAgen
     {
         var front = NativeMethods.GetForegroundWindow();
         return front != IntPtr.Zero && Counts(front) ? front : Windows().FirstOrDefault();
+    }
+
+    /// <summary>What the person calls the app they're in ("Paint", "Excel"), leaving out Shiki; null when only the desktop is there.</summary>
+    public static string? FrontApp()
+    {
+        var window = Windows().FirstOrDefault(w => !IsIconic(w));
+        if (window == IntPtr.Zero) return null;
+        var process = ProcessName(window);
+        if (process == "applicationframehost") return Clean(Title(window), 40);
+        var known = ScreenNow.NameOf(process);
+        if (known != process) return known;
+        try
+        {
+            NativeMethods.GetWindowThreadProcessId(window, out var pid);
+            using var app = Process.GetProcessById((int)pid);
+            if (app.MainModule?.FileVersionInfo.FileDescription is { Length: > 0 and < 40 } name) return name.Trim();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        return process.Length > 0 ? process : null;
     }
 
     /// <summary>Open app windows, front to back.</summary>

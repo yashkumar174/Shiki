@@ -32,6 +32,9 @@ Press means tap and let go; hold means keep it down.
 - [ ] "Close Spotify", "lock my PC": done at once, no card. "Restart my PC": a card; say no.
 - [ ] "Tidy my downloads": done at once, with Undo on the card. "Compress my newest photo and WhatsApp it to Riya" (someone new): the photo is compressed, then one card before it's sent.
 - [ ] `Shiki.exe --agent-test asks`: what asks and what doesn't; the log ends "0 failed" (free).
+- [ ] In Notepad: "make a new tab and write Passbook" is typed at once, with no "shall I?". In Paint: "can you draw here?" only asks what to draw; "a house with a red roof" is drawn and coloured in. Then "now make the door blue". Click during a drawing: it pauses.
+- [ ] "Play … on YouTube": the video itself plays, not the search page.
+- [ ] `Shiki.exe --agent-test strokes` and `--agent-test paint` (Paint closed first; it opens and closes its own): each log ends "0 failed" (free). `--agent-test acts` and `--agent-test draw <file.png> <task>` use a little Claude credit; neither touches the real mouse.
 - [ ] Dictation: in Notepad, use "Type by voice" from the bar and speak; the words are typed where the cursor is.
 
 ## 3. Doing things on websites (Claude)

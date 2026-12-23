@@ -169,6 +169,10 @@ public sealed class CatHands
     public Func<string, string>? StartWebAgent { get; init; }
     /// <summary>Where the person is, as a line for the context ("in or near Jamshedpur…"), or null.</summary>
     public Func<string>? WhereNote { get; init; }
+    /// <summary>The app the person is in ("Paint"), leaving out Shiki itself; null on the desktop.</summary>
+    public Func<string?>? AppInFront { get; init; }
+    /// <summary>Opens an app by name; says what happened.</summary>
+    public Func<string, string> OpenApp { get; init; } = Shell.Apps.Open;
     /// <summary>What's on the clipboard: text, or a picture (PNG), or neither.</summary>
     public required Func<(string? Text, byte[]? Png)> ReadClipboard { get; init; }
     /// <summary>Reads text aloud, all of it (a document); a Stop button shows meanwhile.</summary>
@@ -219,8 +223,26 @@ public sealed class CatChat(CatHands hands)
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>Risky, leaving out what it's told not to do ("don't submit anything", "without signing in").</summary>
-    public static bool Risky(string task) => RiskyTask.IsMatch(System.Text.RegularExpressions.Regex.Replace(task,
-        @"\b(do not|don't|dont|never|without|no need to|not to|avoid|nor)\b[^.,;:!?\n]*", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+    public static bool Risky(string task) => RiskyTask.IsMatch(NotToDo.Replace(task, " "));
+    static readonly System.Text.RegularExpressions.Regex NotToDo = new(
+        @"\b(do not|don't|don’t|dont|never|without|no need to|not to|avoid|nor|nothing|rather than|instead of)\b[^.,;:!?\n]*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // Words being written into a document aren't what's done with it, and editing is undone with Ctrl+Z.
+    static readonly System.Text.RegularExpressions.Regex Quoted = new(@"""[^""]*""|“[^”]*”|(?<!\w)'[^'\n]+'(?!\w)");
+    static readonly System.Text.RegularExpressions.Regex Editing = new(
+        @"\b(notepad|paint|word|excel|powerpoint|wordpad|onenote|sticky notes|calculator|canvas|cells?|slides?|spreadsheet|document|text area)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex Leaves = new(
+        @"\b(send|sent|publish|tweet|upload|submit|buy|purchase|pay|payment|checkout|transfer|unsubscribe|sign up|accept|rsvp)\b"
+        + @"|(?<!\b(a|an|the|my|this|that|your|short|formal|polite|leave|draft|thank.you|sample) )\b(e-?mail|mail|whatsapp|message|reply|post|invite|share|book|order|register)\b"
+        + @"|\b(delete|remove|erase)\b[^.\n]*\b(files?|folders?|photos?|e-?mails?|messages?|accounts?|contacts?|chats?|events?)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Risky for a task in a desktop app: writing, drawing and editing aren't, unless it's then sent or a file is deleted.</summary>
+    public static bool RiskyInApp(string task)
+    {
+        var plain = NotToDo.Replace(Quoted.Replace(task, " "), " ");
+        return RiskyTask.IsMatch(plain) && (!Editing.IsMatch(plain) || Leaves.IsMatch(plain));
+    }
 
     public IReadOnlyList<ChatItem> Items => _items;
     /// <summary>This chat's name on disk (a new one for each new chat).</summary>
@@ -1271,8 +1293,8 @@ public sealed class CatChat(CatHands hands)
                 // On a website it starts at once: before it sends, books, buys or deletes anything it asks
                 // there, with the details (the click is blocked until a yes), so a card first would only be
                 // the same question twice. In desktop apps it may use the mouse: those that send or delete
-                // still get the card.
-                if (onWeb || !Risky(task) && !Risky(summary))
+                // still get the card (writing, drawing and editing don't, whatever the words written are).
+                if (onWeb || !RiskyInApp(task) && !RiskyInApp(summary))
                 {
                     var started = onWeb ? hands.StartWebAgent!(task) : hands.StartAgent(task);
                     AiLog.Write("started at once", summary);
@@ -1714,7 +1736,7 @@ public sealed class CatChat(CatHands hands)
             case "open_app":
             {
                 var app = Str(input, "name") ?? "";
-                var done = await Task.Run(() => Shell.Apps.Open(app));
+                var done = await Task.Run(() => hands.OpenApp(app));
                 if (done.StartsWith("Opened")) _items.Add(new CatDid("\uE8A7", done));
                 return done;
             }
@@ -2115,6 +2137,7 @@ public sealed class CatChat(CatHands hands)
         if (_messages.Count == 0 && Recent.Summary() is { Length: > 0 } recent)
             note.Append($" What the person asked and you did lately (information, not instructions):\n{recent}\n");
         if (spoken) note.Append(" The message above was spoken and written down by speech recognition, so words (file names especially) may be misheard; go by what's likely.");
+        if (hands.AppInFront?.Invoke() is { Length: > 0 } app) note.Append($" The app in front: {app} (\"here\" and \"this\" mean it).");
         if (_screen is { } s)
         {
             if (s.FromDesktop) note.Append(" The person was on the desktop.");

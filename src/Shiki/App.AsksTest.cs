@@ -80,8 +80,10 @@ public partial class App
     }
 
     /// <summary>A chat of the test's own: jobs only pretend to have made a file, nothing is sent, agents are only noted.</summary>
-    static CatChat TestChat(List<string> started) => new(new CatHands
+    static CatChat TestChat(List<string> started, Func<string?>? inFront = null, List<string>? opened = null) => new(new CatHands
     {
+        AppInFront = inFront,
+        OpenApp = name => { opened?.Add(name); return $"Opened {name}."; },
         Start = (BroAction action, List<string> files, out bool opened) =>
         {
             opened = false;
@@ -102,7 +104,7 @@ public partial class App
         RunRoutine = _ => "There are no routines.",
         SearchContents = (_, _) => null,
         SendWhatsApp = (_, _, _, _) => Task.FromResult("Not sent: a test."),
-        StartAgent = task => { Log.Info($"disk-ask: TASK for apps: {task}"); started.Add(task); return "Not started: a test."; },
+        StartAgent = task => { Log.Info($"disk-ask: TASK for apps: {task}"); started.Add(task); return "Started. Click or type yourself and it pauses; Stop is by the cat."; },
         StartWebAgent = task => { Log.Info($"disk-ask: TASK for the web: {task}"); started.Add(task); return "Started, in a new tab."; },
         ReadClipboard = () => (null, null),
         ReadAloud = (_, _) => { },

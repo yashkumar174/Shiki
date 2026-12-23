@@ -1823,6 +1823,7 @@ public partial class App : Application
         StartAgent = StartAgent,
         StartWebAgent = StartWebAgent,
         WhereNote = () => Where.Note(_settings),
+        AppInFront = AppWindow.FrontApp,
         SendWhatsApp = SendWhatsApp,
         Quick = VoiceCommand,
         CountdownSends = () => _settings.CountdownSends,
@@ -2186,6 +2187,8 @@ public partial class App : Application
             _settings.AiRequests++;
             _settings.Save();
             Chat.Report("\uE8A7", summary);
+            // So "now make it red" or "add a line under it" means what was just done.
+            Chat.NextNote = $"Shiki's helper just did this in an app for the person: \"{task}\". It reported: {summary}";
             AiLog.Write("agent cost", $"${agent.Cost:0.000} over {agent.Steps} steps");
             if (!agent.Stopped) SayResult(summary, true);
         });

@@ -222,4 +222,5 @@ public sealed class AgentSandbox : IAgentScreen
     }
 
     public void HoldKey(string combo, double seconds) { }
+    public System.Threading.Tasks.Task Stroke(System.Collections.Generic.IReadOnlyList<(double X, double Y)> points, System.Threading.CancellationToken ct) => System.Threading.Tasks.Task.CompletedTask;
 }

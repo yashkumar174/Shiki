@@ -68,7 +68,9 @@ public sealed record ScreenNow(
     }
 
     /// <summary>A short name for the app in front ("Chrome", "WhatsApp", "Word").</summary>
-    public string AppName => App.ToLowerInvariant() switch
+    public string AppName => NameOf(App);
+
+    public static string NameOf(string process) => process.ToLowerInvariant() switch
     {
         "chrome" => "Chrome",
         "msedge" => "Edge",
@@ -82,8 +84,9 @@ public sealed record ScreenNow(
         "explorer" => "File Explorer",
         "notepad" => "Notepad",
         "ms-teams" or "teams" => "Teams",
+        "mspaint" => "Paint",
         "" => "the app",
-        _ => App,
+        _ => process,
     };
 
     /// <summary>The selected text, from the app's own accessibility (Word, Notepad, most browsers), without touching the clipboard.</summary>
