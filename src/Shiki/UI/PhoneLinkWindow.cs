@@ -185,7 +185,7 @@ public sealed class PhoneLinkWindow : Window
         return new Border
         {
             Background = Brushes.White,
-            CornerRadius = new CornerRadius(Theme.Editor.Pixel ? 0 : 14),
+            CornerRadius = new CornerRadius(14),
             Padding = new Thickness(10),
             Margin = new Thickness(0, 12, 0, 6),
             HorizontalAlignment = HorizontalAlignment.Center,

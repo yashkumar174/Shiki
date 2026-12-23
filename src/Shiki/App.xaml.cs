@@ -249,10 +249,8 @@ public partial class App : Application
         OutputPaths.Folder = _settings.OutputFolder;
         OutputPaths.SortByType = _settings.SortOutputs;
         FormerName.MoveTheRest(_settings, ExePath, BroArt.EnsureIconFile(Skin));
-        Theme.Style = _settings.Style;
         // Page numbers and other PDF text use the fonts installed in Windows.
         PdfFonts.Install();
-        LiveGlass.Enabled = _settings.LiveGlass;
         _batchTimer.Tick += (_, _) => FlushBatches();
 
         JobRunner.JobStarted += job => Dispatcher.BeginInvoke(() =>
@@ -1130,7 +1128,7 @@ public partial class App : Application
     static long TotalBytes(IEnumerable<string> paths) =>
         paths.Sum(p => { try { return File.Exists(p) ? new FileInfo(p).Length : 0; } catch (IOException) { return 0; } });
 
-    /// <summary>Counts a finished job; returns true when it crossed a milestone (and says so).</summary>
+    /// <summary>Counts a finished job; returns true when it crossed a milestone (the cat has a party).</summary>
     bool RecordStats(Job job)
     {
         var inputs = job.Inputs.Where(File.Exists).ToList();
@@ -1151,10 +1149,7 @@ public partial class App : Application
             if (before < milestone && _settings.FilesDone >= milestone) reached = milestone;
         // Past the list: every 10,000.
         if (reached == null && _settings.FilesDone >= 20000 && _settings.FilesDone / 10000 > before / 10000) reached = _settings.FilesDone / 10000 * 10000;
-        if (reached is not { } count) return false;
-        var soFar = _settings.BytesSaved >= 1 << 20 ? $" {FormatBytes(_settings.BytesSaved)} saved so far." : "";
-        ToastHost.Show(ToastWindow.Message($"{count:N0} files converted!", $"{Skin.Name} is very proud.{soFar} Thanks for keeping me busy."));
-        return true;
+        return reached != null;
     }
 
     string? StatsLine()
@@ -1209,7 +1204,7 @@ public partial class App : Application
     /// <summary>The level reached (kept), plus any next levels whose tasks are now all done.</summary>
     int Level() => CatLevel.LevelNow(Stats(), _settings.CatLevel > 0 ? _settings.CatLevel : CatLevel.LevelFor(Points()));
 
-    /// <summary>A new level: a party, and a card saying what it unlocked. The first check only remembers where it is.</summary>
+    /// <summary>A new level: a party, and a line in the chat saying what it unlocked. The first check only remembers where it is.</summary>
     void CheckLevel()
     {
         int level = Level();
@@ -1226,7 +1221,7 @@ public partial class App : Application
         _buddy?.Party();
         var what = unlocked.Count == 0 ? "Keep going: there's more to unlock."
             : "Unlocked: " + string.Join(", ", unlocked.Select(u => u.IsCat ? $"{u.Name} (a new cat)" : u.Name)) + ". Pick it on the Cats page.";
-        ToastHost.Show(ToastWindow.Message($"{CatName} reached level {level}!", what));
+        Chat.Say(new CatDid("\uE734", $"{CatName} reached level {level}! {what}"));
     }
 
     /// <summary>The PC's news reaches the cat: battery, a busy processor, downloads, coming back.</summary>
@@ -1255,28 +1250,11 @@ public partial class App : Application
         Todos.Changed += () => Dispatcher.BeginInvoke(CheckLevel);
     }
 
-    void SetStyle(string id)
-    {
-        if (_settings.Style == id) return;
-        _settings.Style = id;
-        _settings.Save();
-        Theme.Style = id;
-        // Reopen the menu so the change shows right away.
-        var anchor = _menuAnchor;
-        if (_menu is { } menu)
-        {
-            menu.Closed += (_, _) => Dispatcher.BeginInvoke(() => ShowMenu(anchor));
-            menu.CloseAnimated();
-        }
-    }
-
     void ToggleExplorerMenu()
     {
         bool on = !ContextMenuRegistrar.IsRegistered();
         if (on) ContextMenuRegistrar.Register(ExePath, BroArt.EnsureIconFile(Skin));
         else ContextMenuRegistrar.Unregister();
-        ToastHost.Show(ToastWindow.Message(on ? "Added to Explorer" : "Removed from Explorer",
-            on ? "Right-click a file, choose Show more options, then Convert with Shiki." : "Convert with Shiki is no longer in the right-click menu."));
     }
 
     SettingsWindow? _settingsWindow;
@@ -1324,8 +1302,7 @@ public partial class App : Application
             [
                 new SettingSwitch("Right-click menu in Explorer", "Convert with Shiki, under Show more options.", ContextMenuRegistrar.IsRegistered, ToggleExplorerMenu, "files"),
                 new SettingSwitch("Shift + drag opens the wheel", "Hold Shift while dragging any file.", () => _settings.ShiftDragSummon, ToggleShiftDrag, "files"),
-                new SettingSwitch("Collect screenshots", "After a screenshot (Win+Shift+S or Print Screen) the cat offers to keep collecting: take a few more, then paste them all at once. On a web page it can capture the whole page, in screen-sized parts.", () => _settings.CollectScreenshots, () => { _settings.CollectScreenshots = !_settings.CollectScreenshots; _settings.Save(); ApplyShotPile(); }, "files"),
-                new SettingSwitch("Glass follows what's behind", "Glass look only. Off shows popups in screen recordings.", () => _settings.LiveGlass, ToggleLiveGlass, "cat"),
+                new SettingSwitch("Collect screenshots", "Just after a screenshot (Win+Shift+S or Print Screen), the Shiki bar offers Collect more: take a few, then paste them all at once. Nothing pops up by itself.", () => _settings.CollectScreenshots, () => { _settings.CollectScreenshots = !_settings.CollectScreenshots; _settings.Save(); ApplyShotPile(); }, "files"),
                 new SettingSwitch("Start with Windows", "The cat is there when you sign in.", StartupRegistration.IsEnabled, () => StartupRegistration.Set(!StartupRegistration.IsEnabled(), ExePath)),
                 new SettingSwitch("Offer to take notes when a call starts", "Zoom, Teams, Meet in a browser and other calling apps. Asks once per call.", () => _settings.OfferNotes, () => { _settings.OfferNotes = !_settings.OfferNotes; _settings.Save(); }, "meetings"),
                 new SettingSwitch("Send to people I know after a countdown", "A WhatsApp or email to someone you've written to before goes after 5 seconds (say \"stop\" or press Stop) instead of asking first. New people still get a card.", () => _settings.CountdownSends, () => { _settings.CountdownSends = !_settings.CountdownSends; _settings.Save(); }, "sending"),
@@ -1404,7 +1381,6 @@ public partial class App : Application
             new CatSetting(
                 () => CatSprites.Skins.Where(c => CatLevel.CatUnlocked(c.Id, Level())).Select(c => (c.Id, CatsPage.NameOf(c, _settings), (ImageSource)CatSprites.Head(c))).ToList(),
                 () => _settings.Cat, SetCat,
-                () => _settings.Style, SetStyle,
                 () => _settings.CatLife, life => { _settings.CatLife = life; _settings.Save(); _buddy?.SetLife(life); }),
             new IndexSetting(() => _settings.SearchInsideFiles, ToggleIndex, IndexStatus, () => { if (_settings.SearchInsideFiles) { _index ??= new ContentIndex(); _index.Rebuild(); } }),
             _phone == null ? null : new PhoneSetting(
@@ -1432,13 +1408,6 @@ public partial class App : Application
         return false;
     }
 
-    void ToggleLiveGlass()
-    {
-        _settings.LiveGlass = !_settings.LiveGlass;
-        _settings.Save();
-        LiveGlass.Enabled = _settings.LiveGlass;
-    }
-
     void ToggleShiftDrag()
     {
         _settings.ShiftDragSummon = !_settings.ShiftDragSummon;
@@ -1463,7 +1432,16 @@ public partial class App : Application
         _buddy.FilesDropped += (paths, center) => ShowWheel(FileList.Expand(paths), CatSpot(center));
         _buddy.MenuRequested += ShowMenu;
         _buddy.PickFilesRequested += PickFiles;
-        ToastHost.Avoid = () => _buddy is { IsVisible: true } b ? new Rect(b.Left, b.Top, b.Width, b.Height) : null;
+        BesideCat.Cat = () => _buddy is { IsVisible: true } b ? (b.BodyDip(), b.Away) : null;
+        // The chat, the voice pill and the bar are by the cat too: notes keep clear of them (their windows have a see-through edge).
+        static Rect Inner(Window w) => new(w.Left + 18, w.Top + 18, Math.Max(0, w.ActualWidth - 36), Math.Max(0, w.ActualHeight - 36));
+        BesideCat.Taken = () => new Rect?[]
+        {
+            _bubble is { IsVisible: true, Opacity: > 0 } chat ? Inner(chat) : null,
+            _voicePill is { IsVisible: true } pill ? pill.Area : null,
+            _bar is { IsVisible: true } bar ? Inner(bar) : null,
+            _quip is { IsVisible: true } quip ? new Rect(quip.Left + 10, quip.Top + 10, Math.Max(0, quip.ActualWidth - 20), Math.Max(0, quip.ActualHeight - 20)) : null,
+        }.OfType<Rect>().Where(r => r is { Width: > 0, Height: > 0 });
         if (_settings.BuddyVisible) _buddy.Show();
 
         _hook = new GlobalMouseHook();
@@ -2142,11 +2120,34 @@ public partial class App : Application
     // ---- The agent: mouse and keyboard ----
 
     ComputerAgent? _agent;
+    AgentPill? _agentPill;
+
+    /// <summary>What a finished task came to: a line by the cat, with the rest a click away. Not when the chat is open: it's there.</summary>
+    void SayResult(string summary, bool worked)
+    {
+        if (_bubble is { IsVisible: true } || _dashboard is { IsVisible: true, IsActive: true }) return;
+        ToastWindow? toast = null;
+        toast = ToastWindow.Message(worked ? "Done" : "Couldn't finish that", FirstWords(summary), null, ("See it all", () => { toast!.CloseAnimated(); ShowAskBubble(); }));
+        ToastHost.Show(toast);
+    }
+
+    /// <summary>The first sentence of an answer, without its layout, at most a couple of lines.</summary>
+    internal static string FirstWords(string text)
+    {
+        var plain = System.Text.RegularExpressions.Regex.Replace(text, @"\[([^\]]+)\]\([^)]+\)", "$1");
+        plain = System.Text.RegularExpressions.Regex.Replace(plain, @"[*_#`]+", "");
+        plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
+        var first = System.Text.RegularExpressions.Regex.Match(plain, @"^.{12,}?[.!?](?=\s|$)").Value;
+        if (first.Length == 0) first = plain;
+        if (first.Length <= 140) return first;
+        int cut = first.LastIndexOf(' ', 138);
+        return first[..(cut > 60 ? cut : 138)].TrimEnd(',', ';', ':') + "…";
+    }
 
     /// <summary>Starts the agent on a task; it reports back to the chat when it's done.</summary>
     string StartAgent(string task)
     {
-        if (_agent != null) return "I'm already working on something on screen. Stop it first (the pill at the top right).";
+        if (_agent != null) return "I'm already working on something on screen. Stop it first (Stop is by the cat).";
         if (ClaudeKey.Read() is not { } key) return "I need a Claude API key first.";
         _bubble?.Close();
         // Out of the way, so the screen is the person's apps and not the dashboard.
@@ -2154,7 +2155,7 @@ public partial class App : Application
         AgentPill? pill = null;
         var screen = new RealScreen();
         var agent = _agent = new ComputerAgent(screen, question => pill!.Ask(question), url => OpenWebsite(new Uri(url)), Apps.Open, new AppWindow(screen));
-        pill = new AgentPill(agent, task);
+        pill = _agentPill = new AgentPill(agent, sharesMouse: true);
         pill.StopPressed += () =>
         {
             if (agent.Stopped) return;
@@ -2180,15 +2181,16 @@ public partial class App : Application
             }
             _agent = null;
             pill.Close();
+            _agentPill = null;
             _buddy?.Listening(false);
             _settings.AiSpentUsd += agent.Cost;
             _settings.AiRequests++;
             _settings.Save();
             Chat.Report("\uE8A7", summary);
             AiLog.Write("agent cost", $"${agent.Cost:0.000} over {agent.Steps} steps");
-            ToastHost.Show(ToastWindow.Message(agent.Stopped ? "Stopped" : "Done", summary));
+            if (!agent.Stopped) SayResult(summary, true);
         });
-        return "Started: watch the pill at the top right. Click or type yourself and it pauses.";
+        return "Started. Click or type yourself and it pauses; Stop is by the cat.";
     }
 
     WebAgent? _webAgent;
@@ -2199,13 +2201,13 @@ public partial class App : Application
     /// </summary>
     string StartWebAgent(string task)
     {
-        if (_webAgent != null || _agent != null) return "I'm already working on something. Stop it first (the pill at the top right).";
+        if (_webAgent != null || _agent != null) return "I'm already working on something. Stop it first (Stop is by the cat).";
         if (ClaudeKey.Read() is not { } key) return "I need a Claude API key first.";
         _bubble?.Close();
         var own = BrowserBridge.Current is { Connected: true } connected ? connected : null;
         AgentPill? pill = null;
         var agent = _webAgent = new WebAgent(async ct => own != null ? own : await ShikiBrowser.Start(ct), question => pill!.Ask(question));
-        pill = new AgentPill(agent, task);
+        pill = _agentPill = new AgentPill(agent, sharesMouse: false);
         pill.StopPressed += () =>
         {
             if (agent.Stopped) return;
@@ -2229,6 +2231,7 @@ public partial class App : Application
             }
             _webAgent = null;
             pill.Close();
+            _agentPill = null;
             _buddy?.Listening(false);
             _settings.AiSpentUsd += agent.Cost;
             _settings.AiRequests++;
@@ -2236,11 +2239,11 @@ public partial class App : Application
             Chat.Report("\uE774", summary);
             Chat.NextNote = $"Shiki's browser helper just did this for the person: \"{task}\". It reported: {summary}";
             AiLog.Write("web agent cost", $"${agent.Cost:0.000} over {agent.Steps} steps");
-            ToastHost.Show(ToastWindow.Message(agent.Stopped ? "Stopped" : "Done", summary));
+            if (!agent.Stopped) SayResult(summary, agent.Worked);
         });
         return own != null
-            ? $"Started in {own.Browser ?? "your browser"}: watch the new tab, or carry on with your own work. The pill at the top right has Stop."
-            : "Started in Shiki's own browser window. If a site asks you to sign in, do it there once and it'll remember. The pill at the top right has Stop.";
+            ? $"Started in {own.Browser ?? "your browser"}, in a new tab: carry on with your own work. Stop is by the cat. A step that's theirs (a seat, a sign-in, paying) is handed to them, and it carries on by itself after."
+            : "Started in Shiki's own browser window. If a site asks you to sign in, do it there once and it'll remember. Stop is by the cat. A step that's theirs (a seat, a sign-in, paying) is handed to them, and it carries on by itself after.";
     }
 
     /// <summary>
@@ -2439,7 +2442,7 @@ public partial class App : Application
     /// <summary>After a job: if the same conversion keeps being done to downloads, offer to do it by itself.</summary>
     void OfferHabit()
     {
-        if (Habits.Spot() is not { } spot) return;
+        if (!_settings.SuggestDownloads || Habits.Spot() is not { } spot) return;
         var (ext, action, times) = spot;
         // Once per run of the app; a "not now" (closing the card) asks again another day.
         if (!_habitsOffered.Add($"{ext}|{action.Id}")) return;
@@ -3092,7 +3095,7 @@ public partial class App : Application
         Log.Info($"agent-selftest: sandbox sent={sandbox.Sent} to={sandbox.To} body={sandbox.Body}");
         File.WriteAllBytes(Path.Combine(Path.GetTempPath(), "agent-sandbox.png"), sandbox.Screenshot());
         var agent = new ComputerAgent(sandbox, _ => System.Threading.Tasks.Task.FromResult(false), u => u, a => a);
-        var pill = new AgentPill(agent, "Reply to Rahul's email about lunch saying: Yes, Friday at 1 works for me.");
+        var pill = new AgentPill(agent, sharesMouse: false);
         _ = pill.Ask(new AgentQuestion("Send this reply to Rahul: \"Yes, Friday at 1 works for me. See you there!\"?", true));
         DashboardWindow.SaveElement((FrameworkElement)pill.Content, 380, Path.Combine(Path.GetTempPath(), "agent-pill.png"));
         pill.Close();
@@ -3335,6 +3338,21 @@ public partial class App : Application
     /// </summary>
     Action? VoiceCommand(string said)
     {
+        // The agent is waiting for the person: their words answer it, rather than starting something new.
+        if (_agentPill is { Waiting: { } asked } waiting && (asked.Handover ? Core.Ai.Handover.Reply(said) : VoiceInput.Answer(said)) is { } go)
+            return () =>
+            {
+                AiLog.Write("agent answer said", go ? "yes" : "no");
+                if (!go && asked.Handover) waiting.Stop();
+                else
+                {
+                    waiting.Answer(go);
+                    if (go) Chat.Say(new CatDid("\uE768", "Carrying on."));
+                }
+            };
+        // Working, and told to stop.
+        if (_agentPill is { } working && System.Text.RegularExpressions.Regex.IsMatch(said.Trim(), @"^(please )?(stop|stop it|stop that|cancel|cancel it|cancel that|ruk jao|band karo)[.! ]*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            return working.Stop;
         // Hindi and Hinglish ("awaaz kam karo", "chrome kholo") in the English the commands below know.
         var words = WakeMatcher.Normalize(Speech.Hindi ? Hinglish.ToCommand(said) : said);
         // "Good morning", "brief me", "what's my day like": the day's briefing.
@@ -4179,7 +4197,6 @@ public partial class App : Application
             _phone.PhonePaired += phone => Dispatcher.BeginInvoke(() =>
             {
                 _phoneWindow?.ShowPaired(phone);
-                ToastHost.Show(ToastWindow.Message($"{phone.Name} is connected", $"Photos and files from it land in {_phone.PhotoFolder}."));
             });
         }
         catch (Exception ex)

@@ -16,7 +16,7 @@ public sealed class QuipBubble : Window
 {
     public QuipBubble(string text, Rect cat, Vector away)
     {
-        var k = new DashKit(DashPalette.Night);
+        var k = new DashKit(DashPalette.Now);
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;

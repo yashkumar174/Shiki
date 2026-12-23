@@ -211,6 +211,26 @@ const PAGE = {
     return { href: location.href, state: document.readyState };
   },
 
+  // While the person does a step themselves (picks a seat, signs in): when they last clicked or
+  // typed here. Only the time is kept, never what or where.
+  touched: function (fresh) {
+    let mark = window.__shikiTouched;
+    if (!mark) {
+      mark = { at: 0, moved: 0 };
+      Object.defineProperty(window, "__shikiTouched", { value: mark, enumerable: false });
+      const did = (e) => { if (e.isTrusted) mark.at = Date.now(); };
+      for (const kind of ["pointerdown", "pointerup", "keydown", "input", "change"]) addEventListener(kind, did, { capture: true, passive: true });
+      addEventListener("wheel", (e) => { if (e.isTrusted) mark.moved = Date.now(); }, { capture: true, passive: true });
+    }
+    if (fresh) mark.at = mark.moved = 0;
+    const el = document.activeElement;
+    const framed = !!el && (el.tagName === "IFRAME" || el.tagName === "FRAME");
+    let sum = 0;
+    // Around a frame Shiki can't see into: whether the words on the page changed (numbers don't count: a countdown isn't the person).
+    if (framed) for (const c of (document.body.innerText || "").replace(/[\d:]+/g, "").slice(0, 20000)) sum = (sum * 31 + c.charCodeAt(0)) | 0;
+    return { href: location.href, ago: mark.at ? Date.now() - mark.at : -1, moving: !!mark.moved && Date.now() - mark.moved < 1500, framed, sum: String(sum) };
+  },
+
   // Waits until the page stops changing: no changes to it for idleMs (or maxMs at most), and loaded.
   // Pages that keep animating don't hold it up for longer than maxMs.
   quiet: function (idleMs, maxMs) {

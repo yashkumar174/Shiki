@@ -13,12 +13,8 @@ public sealed class Settings
     /// <summary>Where along the left, right or top edge (its top or left, DIPs); the bottom edge uses CatLeft.</summary>
     public double? CatAlong { get; set; }
     public string Cat { get; set; } = "mochi";
-    /// <summary>"arcade" (pixel) or "glass".</summary>
-    public string Style { get; set; } = "arcade";
     public bool BuddyVisible { get; set; } = true;
     public bool ShiftDragSummon { get; set; } = true;
-    /// <summary>Glass look: keep the glass in step with what's behind it (hides popups from screen recordings).</summary>
-    public bool LiveGlass { get; set; } = true;
     /// <summary>Global shortcut for snip and convert, e.g. "Ctrl+Shift+Q".</summary>
     public string SnipHotkey { get; set; } = "Ctrl+Shift+Q";
     /// <summary>Global shortcut for the colour picker. Not Ctrl+Shift+C: terminals copy and browsers inspect with that.</summary>
@@ -78,12 +74,14 @@ public sealed class Settings
     /// <summary>When a call starts (Zoom, Teams, Meet…), offer once to take notes.</summary>
     public bool OfferNotes { get; set; } = true;
     /// <summary>A new download that's probably wanted another way (HEIC, a huge video, an archive): suggest it.</summary>
-    public bool SuggestDownloads { get; set; } = true;
+    public bool SuggestDownloads { get; set; }
     /// <summary>A note when the Windows drive is nearly full, with what can safely go (every three days at most).</summary>
     public bool WarnDiskFull { get; set; } = true;
     public DateTime LastDiskWarning { get; set; }
     /// <summary>The cat says a short line now and then (welcome back, what a job saved).</summary>
-    public bool Quips { get; set; } = true;
+    public bool Quips { get; set; }
+    /// <summary>From 2.70 Shiki keeps quiet unless it matters: set once the chatty extras were switched off (they can be switched on again).</summary>
+    public bool QuietNow { get; set; }
     /// <summary>Hide card numbers, Aadhaar, PAN, passwords and keys in text before it goes to Claude.</summary>
     public bool PrivacyGuard { get; set; } = true;
     /// <summary>Keep a private index of what's inside documents, so they can be found by their words.</summary>
@@ -104,7 +102,7 @@ public sealed class Settings
     public bool VoiceAnswers { get; set; } = true;
     /// <summary>A message or email to someone already written to goes after a 5-second countdown, not a card.</summary>
     public bool CountdownSends { get; set; } = true;
-    /// <summary>After a screenshot, offer to keep collecting them into a pile that pastes all at once.</summary>
+    /// <summary>Just after a screenshot, the Shiki bar can start a pile of them that pastes all at once.</summary>
     public bool CollectScreenshots { get; set; } = true;
 
     /// <summary>How website and app tasks were done is remembered (on this PC), so the next one like it is quicker.</summary>
@@ -161,6 +159,7 @@ public sealed class Settings
                 var loaded = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
                 // Someone who's used Shiki before keeps the shortcuts they know.
                 loaded.ExtraShortcuts ??= true;
+                if (!loaded.QuietNow) (loaded.QuietNow, loaded.Quips, loaded.SuggestDownloads) = (true, false, false);
                 return loaded;
             }
         }
@@ -169,7 +168,7 @@ public sealed class Settings
             Log.Error("Could not read settings, using defaults", ex);
         }
         // New: just the Shiki key.
-        return new Settings { ExtraShortcuts = false };
+        return new Settings { ExtraShortcuts = false, QuietNow = true };
     }
 
     public void Save()

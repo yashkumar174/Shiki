@@ -1,17 +1,14 @@
 using System;
 using System.Windows.Media;
 using Shiki.Core;
-using Microsoft.Win32;
 
 namespace Shiki.UI;
 
-/// <summary>Design tokens. Follows the Windows light/dark app setting.</summary>
+/// <summary>Design tokens: night (ink blue) or day, as the dashboard is set. Every popup, menu and editor uses these.</summary>
 public sealed class Palette
 {
     public required bool Dark { get; init; }
-    /// <summary>Arcade style: pixel font, square corners, stepped shapes, hard shadows.</summary>
-    public bool Pixel { get; init; }
-    /// <summary>Laid over the blurred desktop to make the glass.</summary>
+    /// <summary>The wheel's disc, and its edge.</summary>
     public required Color GlassTint { get; init; }
     public required Color GlassRim { get; init; }
     public required Color WedgeRest { get; init; }
@@ -40,76 +37,13 @@ public static class Theme
     public static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     public static readonly FontFamily PixelFont = new(new Uri("pack://application:,,,/"), "./Assets/Fonts/#Pixelify Sans");
 
-    /// <summary>"arcade" or "glass"; set from settings.</summary>
-    public static string Style { get; set; } = "arcade";
-    public static bool Arcade => Style == "arcade";
-
-    /// <summary>Headings and wheel labels.</summary>
-    public static FontFamily TitleFont => Arcade ? PixelFont : DisplayFont;
     /// <summary>Short UI labels such as menu rows.</summary>
-    public static FontFamily LabelFont => Arcade ? PixelFont : TextFont;
+    public static FontFamily LabelFont => TextFont;
 
-    static readonly Palette ArcadePalette = new()
-    {
-        Dark = true,
-        Pixel = true,
-        // Neutral near-black (not pure black), grey edges; colour comes only from the accents.
-        GlassTint = Color.FromArgb(0xF5, 0x17, 0x17, 0x17),
-        GlassRim = Color.FromRgb(0x3A, 0x3A, 0x3A),
-        WedgeRest = Color.FromRgb(0x26, 0x26, 0x26),
-        WedgeEdge = Color.FromRgb(0x3A, 0x3A, 0x3A),
-        Label = Color.FromRgb(0xF2, 0xF2, 0xF2),
-        SubLabel = Color.FromRgb(0xA3, 0xA3, 0xA3),
-        HubPill = Color.FromRgb(0x1F, 0x1F, 0x1F),
-        Surface = Color.FromArgb(0xFA, 0x17, 0x17, 0x17),
-        SurfaceBorder = Color.FromRgb(0x3A, 0x3A, 0x3A),
-        RowHover = Color.FromRgb(0x26, 0x26, 0x26),
-        Text = Color.FromRgb(0xF2, 0xF2, 0xF2),
-        SubtleText = Color.FromRgb(0xA3, 0xA3, 0xA3),
-        Track = Color.FromRgb(0x2A, 0x2A, 0x2A),
-    };
+    /// <summary>The one look: menus, notes, the wheel and the pills by the cat.</summary>
+    public static Palette Current => Editor;
 
-    static readonly Palette DarkPalette = new()
-    {
-        Dark = true,
-        GlassTint = Color.FromArgb(0x5C, 0x0B, 0x13, 0x22),
-        GlassRim = Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF),
-        WedgeRest = Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF),
-        WedgeEdge = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF),
-        Label = Color.FromRgb(0xE9, 0xED, 0xF3),
-        SubLabel = Color.FromRgb(0xA9, 0xB3, 0xC4),
-        HubPill = Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF),
-        Surface = Color.FromArgb(0xF7, 0x14, 0x1A, 0x27),
-        SurfaceBorder = Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF),
-        RowHover = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF),
-        Text = Color.FromRgb(0xE9, 0xED, 0xF3),
-        SubtleText = Color.FromRgb(0xA1, 0xAC, 0xBE),
-        Track = Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF),
-    };
-
-    static readonly Palette LightPalette = new()
-    {
-        Dark = false,
-        GlassTint = Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF),
-        GlassRim = Color.FromArgb(0x90, 0xFF, 0xFF, 0xFF),
-        WedgeRest = Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF),
-        WedgeEdge = Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF),
-        Label = Color.FromRgb(0x0E, 0x17, 0x26),
-        SubLabel = Color.FromRgb(0x52, 0x60, 0x77),
-        HubPill = Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF),
-        Surface = Color.FromArgb(0xF7, 0xF8, 0xFA, 0xFD),
-        SurfaceBorder = Color.FromArgb(0x1A, 0x00, 0x00, 0x00),
-        RowHover = Color.FromArgb(0x0E, 0x00, 0x00, 0x00),
-        Text = Color.FromRgb(0x0E, 0x17, 0x26),
-        SubtleText = Color.FromRgb(0x52, 0x60, 0x77),
-        Track = Color.FromArgb(0x18, 0x00, 0x00, 0x00),
-    };
-
-    static Palette _system = Read();
-
-    public static Palette Current => Arcade ? ArcadePalette : _system;
-
-    // ---- The dashboard's look, shared by the editors and settings that live inside it ----
+    // ---- The dashboard's look, shared by everything Shiki shows ----
 
     /// <summary>Light or dark for the dashboard and its editors; set from settings (or Windows).</summary>
     public static bool EditorDark { get; set; }
@@ -153,27 +87,6 @@ public static class Theme
         SubtleText = Color.FromRgb(0x9A, 0xA5, 0xB8),
         Track = Color.FromRgb(0x1D, 0x28, 0x40),
     };
-
-    static Theme()
-    {
-        SystemEvents.UserPreferenceChanged += (_, e) =>
-        {
-            if (e.Category == UserPreferenceCategory.General) _system = Read();
-        };
-    }
-
-    static Palette Read()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int light && light == 1 ? LightPalette : DarkPalette;
-        }
-        catch
-        {
-            return DarkPalette;
-        }
-    }
 
     public static Color Accent(FileKind kind) => kind switch
     {

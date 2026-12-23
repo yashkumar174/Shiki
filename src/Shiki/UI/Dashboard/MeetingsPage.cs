@@ -360,7 +360,7 @@ public sealed class MeetingsPage(DashKit k, DashboardHost host, string? openId, 
         try
         {
             ClipboardTools.Retry(() => Clipboard.SetText(text));
-            ToastHost.Show(ToastWindow.Message("Copied", "Paste it anywhere."));
+            ToastHost.Show(ToastWindow.Brief("Copied"));
         }
         catch (Exception ex)
         {

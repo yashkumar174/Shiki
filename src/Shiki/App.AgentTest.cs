@@ -38,6 +38,18 @@ public partial class App
             case "controls":
                 await ControlsTest();
                 break;
+            case "popups":
+                await PopupTest();
+                break;
+            case "looks" when args.Length > 1:
+                PopupPictures(args[1]);
+                break;
+            case "clipboard":
+                ClipboardTest();
+                break;
+            case "seat":
+                await SeatTest(args.Length > 1 ? string.Join(" ", args[1..]) : null);
+                break;
             case "disk":
                 await Task.Run(DiskTest);
                 break;
@@ -49,6 +61,10 @@ public partial class App
                 break;
             case "disk-ask" when args.Length > 1:
                 await DiskAsk(string.Join(" ", args[1..]));
+                break;
+            case "web-ask" when args.Length > 1:
+                // What the chat passes to the web agent for these words; nothing is started.
+                await DiskAsk(string.Join(" ", args[1..]), onWeb: true);
                 break;
             case "routes":
                 RoutesTest();

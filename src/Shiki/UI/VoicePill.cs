@@ -157,6 +157,9 @@ public sealed class VoicePill : Window
         Top = _bottom - Height;
     }
 
+    /// <summary>Where its card is (at its widest), so notes keep clear of it.</summary>
+    public Rect Area => new(Left + (Width - CardWidth) / 2, Top + Height - Shadow - _card.ActualHeight, CardWidth, _card.ActualHeight);
+
     /// <summary>Bottom centre of the window, while it's a pill.</summary>
     void PlaceCard()
     {

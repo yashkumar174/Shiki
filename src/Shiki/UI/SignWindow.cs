@@ -71,7 +71,7 @@ public sealed class SignWindow : Window
         top.Children.Add(_status);
 
         top.Children.Add(UiKit.Heading("Your signature"));
-        top.Children.Add(new Border { Background = Brushes.White, Padding = new Thickness(10), Child = _signaturePreview, CornerRadius = new CornerRadius(_p.Pixel ? 0 : 8) });
+        top.Children.Add(new Border { Background = Brushes.White, Padding = new Thickness(10), Child = _signaturePreview, CornerRadius = new CornerRadius(8) });
         var signatureButtons = UiKit.Row(UiKit.Button("Draw new", DrawSignature));
         signatureButtons.Margin = new Thickness(0, 10, 0, 0);
         top.Children.Add(signatureButtons);

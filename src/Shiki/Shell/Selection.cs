@@ -80,7 +80,7 @@ public static class Selection
     }
 
     /// <summary>What was on the clipboard, in the formats that matter, to put back after.</summary>
-    sealed class Saved
+    internal sealed class Saved
     {
         readonly Dictionary<string, object> _formats = [];
         static readonly string[] Kept = [DataFormats.UnicodeText, DataFormats.Text, DataFormats.Rtf, DataFormats.Html, DataFormats.FileDrop, DataFormats.Bitmap, "PNG"];
@@ -119,10 +119,12 @@ public static class Selection
         {
             try
             {
-                if (_formats.Count == 0) { Clipboard.Clear(); return; }
+                if (_formats.Count == 0) { Clipboard.Clear(); ClipboardWatch.Own(); return; }
                 var data = new DataObject();
                 foreach (var (format, value) in _formats) data.SetData(format, value);
                 Clipboard.SetDataObject(data, true);
+                // A screenshot that was there before is not a new one.
+                ClipboardWatch.Own();
             }
             catch (Exception ex) { Log.Error("Putting the clipboard back", ex); }
         }

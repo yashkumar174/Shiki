@@ -13,19 +13,22 @@ using Shiki.UI.Dashboard;
 namespace Shiki.UI;
 
 /// <summary>
-/// While the agent works: what it's doing, a Stop button, and its questions with Yes and No. The
-/// agent can't see this pill (it's left out of screenshots), so it can't answer for the person.
-/// Touching the real mouse or keyboard stops the agent: the person can take over at any moment.
+/// While the agent works, beside the cat: one line on what it's doing, Stop, and its questions
+/// with Yes and No. The agent can't see this pill (it's left out of screenshots), so it can't
+/// answer for the person. When it uses the person's own mouse and keyboard, touching them pauses
+/// it: the person can take over at any moment.
 /// </summary>
 public sealed class AgentPill : Window
 {
-    readonly DashKit _k = new(DashPalette.Night);
+    readonly DashKit _k = new(DashPalette.Now);
     readonly IAgentStatus _agent;
-    readonly TextBlock _status, _task;
-    readonly StackPanel _question = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 10, 0, 0) };
-    readonly TextBlock _questionText;
-    readonly StackPanel _pausedPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 10, 0, 0) };
+    readonly TextBlock _status;
+    readonly StackPanel _question = new() { Visibility = Visibility.Collapsed };
+    readonly TextBlock _questionText, _questionHint;
+    readonly WrapPanel _yesNo = new() { Margin = new Thickness(0, 10, 0, 0) }, _carryOn = new() { Margin = new Thickness(0, 10, 0, 0) };
+    readonly StackPanel _pausedPanel = new() { Visibility = Visibility.Collapsed };
     TaskCompletionSource<bool>? _answer;
+    AgentQuestion? _asked;
     IntPtr _mouseHook, _keyHook;
     readonly HookProc _mouseProc, _keyProc;
     bool _paused;
@@ -36,7 +39,8 @@ public sealed class AgentPill : Window
     public event Action? Paused;
     public event Action? Resumed;
 
-    public AgentPill(IAgentStatus agent, string task)
+    /// <param name="sharesMouse">It works with the person's mouse and keyboard (not in a browser tab of its own): using them pauses it.</param>
+    public AgentPill(IAgentStatus agent, bool sharesMouse)
     {
         _agent = agent;
         var p = _k.P;
@@ -48,56 +52,50 @@ public sealed class AgentPill : Window
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Height;
-        Width = 380;
+        Width = 316 + 24;
 
-        _task = _k.Text(task, 12, p.Muted, wrap: true);
-        _task.MaxHeight = 34;
-        _task.TextTrimming = TextTrimming.CharacterEllipsis;
-        _status = _k.Text(agent.Status, 14, p.Text, FontWeights.SemiBold, wrap: true);
-        var stop = _k.Button("Stop", () => StopPressed?.Invoke(), DashKit.Pill.Quiet, "\uE71A", 12.5);
+        _status = _k.Text(agent.Status, 13.5, p.Text, FontWeights.SemiBold);
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        _questionText = _k.Text("", 13.5, p.Text, FontWeights.SemiBold, wrap: true);
+        _questionHint = _k.Text("I'll carry on by myself when you're done.", 12.5, p.Muted, wrap: true);
+        _questionHint.Margin = new Thickness(0, 3, 0, 0);
+        _question.Children.Add(_questionText);
+        _question.Children.Add(_questionHint);
+        var yes = _k.Button("Yes, go ahead", () => Answer(true), DashKit.Pill.Accent, size: 12);
+        yes.Margin = new Thickness(0, 0, 8, 0);
+        _yesNo.Children.Add(yes);
+        var no = _k.Button("No", () => Answer(false), DashKit.Pill.Quiet, size: 12);
+        _yesNo.Children.Add(no);
+        _question.Children.Add(_yesNo);
+        var now = _k.Button("Carry on now", () => Answer(true), DashKit.Pill.Quiet, size: 12);
+        _carryOn.Children.Add(now);
+        _question.Children.Add(_carryOn);
+
+        _pausedPanel.Children.Add(_k.Text("Paused while you use the PC", 13.5, p.Text, FontWeights.SemiBold, wrap: true));
+        var pausedButtons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var resume = _k.Button("Continue", Resume, DashKit.Pill.Accent, size: 12);
+        pausedButtons.Children.Add(resume);
+        _pausedPanel.Children.Add(pausedButtons);
+
+        var stop = _k.Button("Stop", Stop, DashKit.Pill.Quiet, size: 12);
         stop.VerticalAlignment = VerticalAlignment.Top;
+        stop.Margin = new Thickness(10, 0, 0, 0);
+        // The same buttons as on the notes.
+        foreach (var button in new[] { stop, yes, no, now, resume }) button.Padding = new Thickness(11, 4, 11, 5);
         var top = new DockPanel();
         DockPanel.SetDock(stop, Dock.Right);
         top.Children.Add(stop);
-        var words = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        words.Children.Add(_status);
-        words.Children.Add(_task);
-        top.Children.Add(words);
-
-        _questionText = _k.Text("", 14, p.Text, wrap: true);
-        _question.Children.Add(_questionText);
-        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var yes = _k.Button("Yes, go ahead", () => Answer(true), DashKit.Pill.Accent, size: 13);
-        yes.Margin = new Thickness(0, 0, 8, 0);
-        buttons.Children.Add(yes);
-        buttons.Children.Add(_k.Button("No", () => Answer(false), DashKit.Pill.Quiet, size: 13));
-        _question.Children.Add(buttons);
-
-        _pausedPanel.Children.Add(_k.Text("Paused while you use the PC. Continue when you're done.", 14, p.Text, wrap: true));
-        var pausedButtons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var resume = _k.Button("Continue", Resume, DashKit.Pill.Accent, size: 13);
-        resume.Margin = new Thickness(0, 0, 8, 0);
-        pausedButtons.Children.Add(resume);
-        pausedButtons.Children.Add(_k.Button("Stop", () => StopPressed?.Invoke(), DashKit.Pill.Quiet, size: 13));
-        _pausedPanel.Children.Add(pausedButtons);
-
-        var hint = _k.Text("Click or type yourself and it pauses. Moving the mouse is fine.", 11.5, p.Faint);
-        hint.Margin = new Thickness(0, 8, 0, 0);
-        var stack = new StackPanel();
-        stack.Children.Add(top);
-        stack.Children.Add(_question);
-        stack.Children.Add(_pausedPanel);
-        stack.Children.Add(hint);
-        Content = new Border
+        top.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _status, _question, _pausedPanel } });
+        Content = Card = new Border
         {
             Margin = new Thickness(12),
-            Padding = new Thickness(16, 12, 12, 12),
+            Padding = new Thickness(14, 10, 11, 10),
             Background = DashKit.B(p.Card),
-            BorderBrush = DashKit.B(p.AccentEdge),
-            BorderThickness = new Thickness(1.5),
-            CornerRadius = new CornerRadius(16),
-            Child = stack,
-            Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Direction = 270, Opacity = 0.5 },
+            BorderBrush = DashKit.B(p.Line),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            Child = top,
+            Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Direction = 270, Opacity = 0.45 },
         };
 
         _mouseProc = MouseHook;
@@ -108,12 +106,13 @@ public sealed class AgentPill : Window
             SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x08000000 | 0x80);
             // Left out of every screenshot: the agent never sees (or clicks) this pill.
             SetWindowDisplayAffinity(hwnd, 0x11);
+            if (!sharesMouse) return;
             using var module = Process.GetCurrentProcess().MainModule!;
             var handle = GetModuleHandle(module.ModuleName);
             _mouseHook = SetWindowsHookEx(14, _mouseProc, handle, 0);
             _keyHook = SetWindowsHookEx(13, _keyProc, handle, 0);
         };
-        SizeChanged += (_, _) => Place();
+        BesideCat.Add(this, 12, rank: 1);
         Closed += (_, _) =>
         {
             if (_mouseHook != IntPtr.Zero) UnhookWindowsHookEx(_mouseHook);
@@ -123,27 +122,41 @@ public sealed class AgentPill : Window
         agent.Changed += () => _status.Text = agent.Status;
     }
 
-    void Place()
-    {
-        var area = SystemParameters.WorkArea;
-        Left = area.Right - ActualWidth - 8;
-        Top = area.Top + 8;
-    }
+    /// <summary>The card itself (for a picture of it).</summary>
+    public Border Card { get; }
 
-    /// <summary>Shows the agent's question; the answer comes from Yes or No.</summary>
+    /// <summary>What it's waiting for an answer to, if it is.</summary>
+    public AgentQuestion? Waiting => _answer == null ? null : _asked;
+
+    /// <summary>Shows the agent's question; the answer comes from the buttons, from words (<see cref="Answer"/>), or from the agent seeing it's done.</summary>
     public Task<bool> Ask(AgentQuestion question)
     {
         _answer?.TrySetResult(false);
-        _answer = new TaskCompletionSource<bool>();
-        _questionText.Text = question.Question;
+        var answer = _answer = new TaskCompletionSource<bool>();
+        _asked = question;
+        var words = question.Question.Trim();
+        // A hand-over reads as a line of its own: "Your turn: pick a seat".
+        _questionText.Text = question.Handover && words.Length > 1 ? $"Your turn: {(char.IsUpper(words[1]) ? words : char.ToLowerInvariant(words[0]) + words[1..]).TrimEnd('.')}" : words;
+        _questionHint.Visibility = _carryOn.Visibility = question.Handover ? Visibility.Visible : Visibility.Collapsed;
+        _yesNo.Visibility = question.Handover ? Visibility.Collapsed : Visibility.Visible;
         _question.Visibility = Visibility.Visible;
-        System.Media.SystemSounds.Asterisk.Play();
-        return _answer.Task;
+        _status.Visibility = Visibility.Collapsed;
+        if (question.Settled.CanBeCanceled) question.Settled.Register(() => Dispatcher.BeginInvoke(() => { if (_answer == answer) Answer(true); }));
+        if (!question.Again) System.Media.SystemSounds.Asterisk.Play();
+        return answer.Task;
     }
 
-    void Answer(bool yes)
+    /// <summary>Stop: whatever it was waiting for is off too.</summary>
+    public void Stop()
+    {
+        StopPressed?.Invoke();
+        Answer(false);
+    }
+
+    public void Answer(bool yes)
     {
         _question.Visibility = Visibility.Collapsed;
+        if (!_paused) _status.Visibility = Visibility.Visible;
         _answer?.TrySetResult(yes);
         _answer = null;
     }
@@ -155,6 +168,7 @@ public sealed class AgentPill : Window
         if (_paused || Asking) return;
         _paused = true;
         _pausedPanel.Visibility = Visibility.Visible;
+        _status.Visibility = Visibility.Collapsed;
         Paused?.Invoke();
     }
 
@@ -163,6 +177,7 @@ public sealed class AgentPill : Window
         if (!_paused) return;
         _paused = false;
         _pausedPanel.Visibility = Visibility.Collapsed;
+        _status.Visibility = Visibility.Visible;
         Resumed?.Invoke();
     }
 

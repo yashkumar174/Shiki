@@ -179,7 +179,7 @@ public static class PageCapture
         if (whole != null && crop.X >= 0 && crop.Y >= 0 && crop.X + crop.Width <= whole.PixelWidth && crop.Y + crop.Height <= whole.PixelHeight && !Blank(whole))
             picture = new CroppedBitmap(whole, crop);
         else
-            picture = UI.Glass.Capture(new Int32Rect(view.Left, view.Top, view.Right - view.Left, view.Bottom - view.Top)) ?? throw new InvalidOperationException("Couldn't take a picture of the page.");
+            picture = ScreenPicture.Capture(new Int32Rect(view.Left, view.Top, view.Right - view.Left, view.Bottom - view.Top)) ?? throw new InvalidOperationException("Couldn't take a picture of the page.");
         picture.Freeze();
         return ToFrame(picture);
     }

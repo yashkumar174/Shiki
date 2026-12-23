@@ -24,6 +24,11 @@ public sealed class ClipboardWatch : IDisposable
     IntPtr _front;
     string? _owner;
     uint _sequence;
+    byte[]? _lastPicture;
+    static uint _own;
+
+    /// <summary>Call right after Shiki wrote to the clipboard itself: that change isn't news, also once nobody owns it any more.</summary>
+    public static void Own() => _own = NativeMethods.GetClipboardSequenceNumber();
 
     public event Action<CopiedPicture>? PictureCopied;
 
@@ -46,7 +51,7 @@ public sealed class ClipboardWatch : IDisposable
     {
         if (msg != NativeMethods.WM_CLIPBOARDUPDATE) return IntPtr.Zero;
         var sequence = NativeMethods.GetClipboardSequenceNumber();
-        if (sequence == ShotStack.OwnSequence) return IntPtr.Zero;
+        if (sequence == _own) return IntPtr.Zero;
         var owner = NativeMethods.GetClipboardOwner();
         uint pid = 0;
         if (owner != IntPtr.Zero) NativeMethods.GetWindowThreadProcessId(owner, out pid);
@@ -65,7 +70,7 @@ public sealed class ClipboardWatch : IDisposable
     {
         try
         {
-            if (NativeMethods.GetClipboardSequenceNumber() == ShotStack.OwnSequence) return;
+            if (NativeMethods.GetClipboardSequenceNumber() == _own) return;
             var data = System.Windows.Forms.Clipboard.GetDataObject();
             if (data == null) return;
             // Copied files (Explorer) aren't a new picture.
@@ -82,6 +87,10 @@ public sealed class ClipboardWatch : IDisposable
                 }
             }
             if (png == null || png.Length < 200) return;
+            // The same picture again (put back by an app, or by a clipboard manager) isn't a new screenshot.
+            var hash = System.Security.Cryptography.SHA256.HashData(png);
+            if (_lastPicture != null && hash.AsSpan().SequenceEqual(_lastPicture)) return;
+            _lastPicture = hash;
             bool tool = _owner == null || Array.Exists(ScreenshotApps, a => _owner.Contains(a, StringComparison.OrdinalIgnoreCase));
             var window = PageCapture.PageWindow(_front);
             Log.Info($"Picture on the clipboard from {_owner ?? "Print Screen"} ({png.Length:N0} bytes), seq {_sequence}");

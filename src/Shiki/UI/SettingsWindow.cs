@@ -39,7 +39,7 @@ public sealed record IndexSetting(Func<bool> IsOn, Action Toggle, Func<string> S
 
 /// <summary>The cat itself: which one (of those unlocked), the look, and how much it moves about.</summary>
 public sealed record CatSetting(Func<IReadOnlyList<(string Id, string Name, ImageSource Head)>> Cats, Func<string> GetCat, Action<string> SetCat,
-    Func<string> GetLook, Action<string> SetLook, Func<string> GetMoves, Action<string> SetMoves);
+    Func<string> GetMoves, Action<string> SetMoves);
 
 /// <summary>Gmail through Google's API: connected or not, the person's own OAuth client, and connecting.</summary>
 public sealed record GmailSetting(Func<string?> Account, Func<bool> HasClient, Action<string, string> SaveClient,
@@ -112,7 +112,7 @@ public sealed class SettingsWindow : Window
         var pathBox = new Border
         {
             Background = Theme.Brush(_p.RowHover),
-            CornerRadius = new CornerRadius(_p.Pixel ? 0 : 8),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 7, 10, 8),
             Margin = new Thickness(0, 4, 0, 8),
             Child = _folderPath,
@@ -608,7 +608,6 @@ public sealed class SettingsWindow : Window
             Show();
         }
         Choice("Which cat", "More cats come as it levels up with use.", cat.Cats().Select(c => (c.Id, c.Name, (ImageSource?)c.Head)), cat.GetCat, cat.SetCat);
-        Choice("Look", "Menus and popups: pixel arcade, or liquid glass.", [("arcade", "Arcade", null), ("glass", "Glass", null)], cat.GetLook, cat.SetLook);
         Choice("Moves", "Lively wanders and stretches; Calm now and then; Still stays put.", [("lively", "Lively", null), ("calm", "Calm", null), ("still", "Still", null)], cat.GetMoves, cat.SetMoves);
     }
 
@@ -767,7 +766,7 @@ public sealed class SettingsWindow : Window
                     Background = Theme.Brush(_p.WedgeRest),
                     BorderBrush = Theme.Brush(_p.SurfaceBorder),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(_p.Pixel ? 0 : 16),
+                    CornerRadius = new CornerRadius(16),
                     Padding = new Thickness(20, 10, 20, 14),
                     Child = card,
                 });

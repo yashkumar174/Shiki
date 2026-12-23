@@ -120,7 +120,7 @@ public sealed class CutoutWindow : Window
             Height = 4,
             Margin = new Thickness(0, 10, 0, 0),
             Background = Theme.Brush(_p.RowHover),
-            CornerRadius = new CornerRadius(_p.Pixel ? 0 : 2),
+            CornerRadius = new CornerRadius(2),
             ClipToBounds = true,
             Child = _fill,
         };
@@ -517,7 +517,7 @@ public sealed class CutoutWindow : Window
             Width = 28,
             Height = 28,
             Margin = new Thickness(0, 0, 6, 6),
-            CornerRadius = new CornerRadius(_p.Pixel ? 0 : 8),
+            CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(2),
             BorderBrush = Brushes.Transparent,
             Background = colour is { } c ? Theme.Brush(c) : label == null ? Checkerboard(6) : Theme.Brush(_p.RowHover),

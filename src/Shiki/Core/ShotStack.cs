@@ -26,9 +26,6 @@ public static class ShotStack
     /// <summary>The pile changed (a shot added, the pile cleared).</summary>
     public static event Action? Changed;
 
-    /// <summary>The clipboard's sequence number right after Shiki itself wrote to it: that change isn't a new screenshot.</summary>
-    public static uint OwnSequence { get; private set; }
-
     public static string Folder
     {
         get
@@ -129,7 +126,7 @@ public static class ShotStack
     static void Write(DataObject data)
     {
         ClipboardTools.Retry(() => Clipboard.SetDataObject(data, true));
-        OwnSequence = Shell.NativeMethods.GetClipboardSequenceNumber();
+        Shell.ClipboardWatch.Own();
     }
 
     // ---- Pictures ----

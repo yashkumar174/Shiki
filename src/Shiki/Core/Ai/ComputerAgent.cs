@@ -31,7 +31,15 @@ public interface IAgentScreen
 }
 
 /// <summary>What the agent asks the person, and how they answered.</summary>
-public sealed record AgentQuestion(string Question, bool CanContinue);
+public sealed record AgentQuestion(string Question, bool CanContinue)
+{
+    /// <summary>A step for the person to do themselves; the agent sees when it's done and carries on.</summary>
+    public bool Handover { get; init; }
+    /// <summary>The same step again (it wasn't quite finished): no sound this time.</summary>
+    public bool Again { get; init; }
+    /// <summary>Set when the agent saw the answer for itself: the question goes away.</summary>
+    public CancellationToken Settled { get; init; }
+}
 
 /// <summary>
 /// "Do it for me": Claude works in the person's apps, step by step, to do a task (reply to an

@@ -19,7 +19,6 @@ public static class UiKit
         window.Background = Theme.Brush(Color.FromRgb(P.Surface.R, P.Surface.G, P.Surface.B));
         window.UseLayoutRounding = true;
         window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        if (P.Pixel) TextOptions.SetTextRenderingMode(window, TextRenderingMode.Aliased);
         window.SourceInitialized += (_, _) => { if (P.Dark) NativeMethods.UseDarkTitleBar(new WindowInteropHelper(window).Handle); };
         window.Loaded += (_, _) =>
         {
@@ -89,8 +88,8 @@ public static class UiKit
         {
             Background = Theme.Brush(P.RowHover),
             BorderBrush = Theme.Brush(P.SurfaceBorder),
-            BorderThickness = new Thickness(P.Pixel ? 2 : 1),
-            CornerRadius = new CornerRadius(P.Pixel ? 0 : 8),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 7, 10, 7),
             Child = input,
         };
@@ -108,8 +107,8 @@ public static class UiKit
         {
             Background = background,
             BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(P.Pixel ? 2 : 1.5),
-            CornerRadius = new CornerRadius(P.Pixel ? 0 : 10),
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(10),
             Padding = new Thickness(icon ? 8 : 14, 7, icon ? 8 : 14, 8),
             Margin = new Thickness(0, 0, stretch ? 0 : 8, stretch ? 8 : 0),
             Cursor = Cursors.Hand,

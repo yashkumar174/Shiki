@@ -183,7 +183,7 @@ public partial class App
     /// A chat of its own (not saved, its hands tied) asked in plain words: does the clean-up card
     /// come up? Its button is never pressed, so nothing is deleted.
     /// </summary>
-    static async Task DiskAsk(string words)
+    static async Task DiskAsk(string words, bool onWeb = false)
     {
         var chat = new CatChat(new CatHands
         {
@@ -199,7 +199,8 @@ public partial class App
             RunRoutine = _ => "There are no routines.",
             SearchContents = (_, _) => null,
             SendWhatsApp = (_, _, _, _) => Task.FromResult("Not sent: a test."),
-            StartAgent = _ => "Not started: a test.",
+            StartAgent = task => { Log.Info($"disk-ask: TASK for apps: {task}"); return "Not started: a test."; },
+            StartWebAgent = task => { Log.Info($"disk-ask: TASK for the web: {task}"); return "Started, in a new tab."; },
             ReadClipboard = () => (null, null),
             ReadAloud = (_, _) => { },
         });
@@ -217,6 +218,8 @@ public partial class App
                 ChatProblem p => "PROBLEM: " + p.Text,
                 _ => item.GetType().Name,
             });
+        // What a yes would hand to the web agent (which only writes it down here).
+        if (onWeb && chat.Items.OfType<PlanItem>().FirstOrDefault()?.Run is { } run) await run();
         Log.Info("disk-ask done");
     }
 

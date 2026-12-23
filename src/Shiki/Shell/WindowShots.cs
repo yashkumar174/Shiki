@@ -54,7 +54,7 @@ public static class WindowShots
         GetWindowText(hwnd, title, title.Capacity);
         BitmapSource? picture = Drawn(hwnd, w, h);
         // Some windows can't draw themselves off screen (or draw black): take the screen's pixels instead.
-        if (picture == null || Blank(picture)) picture = UI.Glass.Capture(new Int32Rect(r.Left, r.Top, w, h));
+        if (picture == null || Blank(picture)) picture = ScreenPicture.Capture(new Int32Rect(r.Left, r.Top, w, h));
         if (picture == null) return null;
         return (Encode(picture), title.ToString());
     }

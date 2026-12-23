@@ -34,6 +34,7 @@ public static class ClipboardTools
             data.SetData("PNG", new MemoryStream(bytes));
             data.SetFileDropList(new StringCollection { path });
             Retry(() => Clipboard.SetDataObject(data, true));
+            Shell.ClipboardWatch.Own();
         });
         JobNotes.Say("Copied the image, paste it anywhere");
     }

@@ -17,14 +17,13 @@ using Shiki.UI.Dashboard;
 namespace Shiki.UI;
 
 /// <summary>
-/// The screenshot pile's little panel, above the cat. After a screenshot it offers to keep
-/// collecting (and, on a web page, to capture the whole page); while collecting it shows the
-/// pile with Paste all. It never takes the keyboard from the app you're in (so Paste all lands
+/// The screenshot pile's little panel, beside the cat: only while collecting (started from the
+/// Shiki bar), it shows the pile with Paste all. It never takes the keyboard from the app you're in (so Paste all lands
 /// there) and it never shows up in screenshots.
 /// </summary>
 public sealed class ShotTray : Window
 {
-    readonly DashKit k = new(DashPalette.Night);
+    readonly DashKit k = new(DashPalette.Now);
     DashPalette P => k.P;
     readonly Border _card;
     readonly StackPanel _body = new();
@@ -40,12 +39,7 @@ public sealed class ShotTray : Window
     public required Action StopCapture { get; init; }
     /// <summary>Which cat is out, for its head on the panel.</summary>
     public required Func<string?> SkinId { get; init; }
-    /// <summary>Where the cat is (DIPs), to sit just above it.</summary>
-    public Func<Rect?>? CatArea { get; init; }
-    /// <summary>The cat's open side (away from its edge), to sit on that side.</summary>
-    public Func<Vector>? CatAway { get; init; }
-
-    public const double CardWidth = 372;
+    public const double CardWidth = 340;
 
     public ShotTray()
     {
@@ -63,12 +57,12 @@ public sealed class ShotTray : Window
         _card = new Border
         {
             Margin = new Thickness(20),
-            Padding = new Thickness(18, 16, 18, 18),
-            CornerRadius = new CornerRadius(20),
+            Padding = new Thickness(14, 12, 14, 14),
+            CornerRadius = new CornerRadius(14),
             Background = DashKit.B(P.Card),
-            BorderBrush = DashKit.B(Color.FromRgb(0x2A, 0x35, 0x50)),
-            BorderThickness = new Thickness(1.5),
-            Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 8, Direction = 270, Opacity = 0.5, Color = Colors.Black },
+            BorderBrush = DashKit.B(P.Line),
+            BorderThickness = new Thickness(1),
+            Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Direction = 270, Opacity = 0.45 },
             Child = _body,
             RenderTransform = _slide,
         };
@@ -81,34 +75,12 @@ public sealed class ShotTray : Window
             // Never in a screenshot: the next snip shouldn't catch the panel itself.
             NativeMethods.SetWindowDisplayAffinity(hwnd, NativeMethods.WDA_EXCLUDEFROMCAPTURE);
         };
-        SizeChanged += (_, _) => Place();
+        BesideCat.Add(this, 20, rank: 3);
         _autoHide.Tick += (_, _) => { _autoHide.Stop(); Done(); };
         MouseEnter += (_, _) => _autoHide.Stop();
     }
 
     // ---- What it shows ----
-
-    /// <summary>Just after a screenshot (not collecting yet): keep it and add more?</summary>
-    public void ShowOffer(string shot, string? pageApp)
-    {
-        _body.Children.Clear();
-        _body.Children.Add(Head("Screenshot copied", CloseButton()));
-        var row = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var thumb = Thumb(shot, 84, 56, removable: false);
-        DockPanel.SetDock(thumb, Dock.Left);
-        row.Children.Add(thumb);
-        var line = k.Text("Taking a few? Keep collecting, then paste them all in one go.", 13.5, P.Muted, wrap: true);
-        line.Margin = new Thickness(14, 0, 0, 0);
-        line.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(line);
-        _body.Children.Add(row);
-        var buttons = Buttons();
-        buttons.Children.Add(Button("Collect more", Collect, DashKit.Pill.Accent, "\uE710"));
-        if (pageApp != null) buttons.Children.Add(Button("Capture whole page", WholePage, DashKit.Pill.Quiet, "\uE8A9"));
-        _body.Children.Add(buttons);
-        Appear();
-        _autoHide.Start();
-    }
 
     /// <summary>Collecting: the pile, and what to do with it.</summary>
     public void ShowPile(IReadOnlyList<string> shots, string? pageApp, string? note = null)
@@ -274,10 +246,13 @@ public sealed class ShotTray : Window
 
     void Appear()
     {
-        if (IsVisible) { Place(); return; }
+        if (IsVisible)
+        {
+            BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(80)));
+            return;
+        }
         Opacity = 0;
         Show();
-        Place();
         BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
         _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(320)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
@@ -289,25 +264,6 @@ public sealed class ShotTray : Window
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(140));
         fade.Completed += (_, _) => { if (Opacity < 0.05) Hide(); };
         BeginAnimation(OpacityProperty, fade);
-    }
-
-    /// <summary>Just above the cat, or bottom-left of the screen.</summary>
-    void Place()
-    {
-        var area = SystemParameters.WorkArea;
-        double height = ActualHeight > 0 ? ActualHeight : 200;
-        if (CatArea?.Invoke() is { } cat)
-        {
-            // The card has a 20 px see-through margin for its shadow; let that overlap the gap.
-            var spot = CatWindow.Beside(cat, CatAway?.Invoke() ?? new Vector(0, -1), new Size(Width, height), -14);
-            Left = spot.X;
-            Top = spot.Y;
-        }
-        else
-        {
-            Left = area.Left + 8;
-            Top = area.Bottom - height;
-        }
     }
 
     /// <summary>Dev aid: the panel's card, for drawing it to a PNG.</summary>

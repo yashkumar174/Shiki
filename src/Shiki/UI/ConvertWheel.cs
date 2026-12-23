@@ -21,7 +21,7 @@ using IOPath = System.IO.Path;
 namespace Shiki.UI;
 
 /// <summary>
-/// The frosted wheel of formats. Two ways in:
+/// The wheel of formats. Two ways in:
 /// <list type="bullet">
 /// <item>Click mode: files are known (dropped on the cat, Explorer "More options…"); click a wedge.</item>
 /// <item>Drag mode: opened under the cursor by Shift + drag; drop the file straight onto a wedge.</item>
@@ -35,19 +35,13 @@ public sealed class ConvertWheel : Window
     const double Size = 440, C = Size / 2;
     const double DiscRadius = 162, OuterRadius = 151, InnerRadius = 80, HubRadius = 63;
     const double Gap = 6, Corner = 12;
-    // Liquid glass pieces float apart, so they get wider gaps and softer corners.
-    const double LiquidGap = 11, LiquidCorner = 18;
     static readonly TimeSpan HoverTime = TimeSpan.FromMilliseconds(130);
 
     readonly WheelMode _mode;
     readonly Point _centerPx;
     readonly Palette _p = Theme.Current;
-    readonly bool _pixel = Theme.Current.Pixel;
-    /// <summary>Arcade art pixel: 4 physical screen pixels, so edges land on real pixels.</summary>
-    readonly double _cell = 4 / NativeMethods.SystemScale;
     readonly Grid _root = new() { Width = Size, Height = Size };
     readonly ScaleTransform _rootScale = new(0.86, 0.86, C, C);
-    readonly Grid _glassHost = new() { IsHitTestVisible = false };
     readonly Canvas _wedgeLayer = new() { Width = Size, Height = Size };
     readonly Ellipse _hub = new() { Width = HubRadius * 2, Height = HubRadius * 2 };
     readonly SolidColorBrush _hubFill;
@@ -59,11 +53,6 @@ public sealed class ConvertWheel : Window
     readonly DispatcherTimer _outsideClick = new() { Interval = TimeSpan.FromMilliseconds(40) };
 
     IReadOnlyList<string> _files;
-    BitmapSource? _snapshot;
-    LiveGlass? _live;
-    Int32Rect _glassPixels;
-    readonly Image _glass = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
-    int _glassVersion;
     // Pages in order: formats, tools, size limits (only the ones that have something to offer).
     List<(ActionGroup Group, List<BroAction> Actions)> _pages = [];
     int _pageIndex;
@@ -84,7 +73,7 @@ public sealed class ConvertWheel : Window
         _mode = mode;
         _centerPx = centerPx;
         _files = files ?? [];
-        _hubFill = new SolidColorBrush(_pixel ? _p.WedgeRest : Colors.Transparent);
+        _hubFill = new SolidColorBrush(_p.WedgeRest);
 
         Title = "Shiki";
         Width = Height = Size;
@@ -101,13 +90,12 @@ public sealed class ConvertWheel : Window
         Left = -10000;
         UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
-        if (_pixel) TextOptions.SetTextRenderingMode(this, TextRenderingMode.Aliased);
 
         BuildChrome();
         Content = _root;
         SetFiles(_files);
 
-        SourceInitialized += (_, _) => { PlaceAndCaptureGlass(); HideFromAltTab(); };
+        SourceInitialized += (_, _) => { Place(); HideFromAltTab(); };
         Loaded += (_, _) => Open();
 
         MouseMove += (_, e) => Track(e.GetPosition(_root), dragging: false);
@@ -125,7 +113,7 @@ public sealed class ConvertWheel : Window
         _dwell.Tick += (_, _) => { _dwell.Stop(); SwitchPage(); };
         _noFiles.Tick += (_, _) => { _noFiles.Stop(); if (_files.Count == 0) CloseAnimated(); };
         _outsideClick.Tick += (_, _) => CloseOnOutsideClick();
-        Closed += (_, _) => { _dwell.Stop(); _noFiles.Stop(); _outsideClick.Stop(); _live?.Dispose(); };
+        Closed += (_, _) => { _dwell.Stop(); _noFiles.Stop(); _outsideClick.Stop(); };
     }
 
     // ---- Construction ----
@@ -133,13 +121,7 @@ public sealed class ConvertWheel : Window
     void BuildChrome()
     {
         _root.RenderTransform = _rootScale;
-        if (_pixel)
-        {
-            BuildPixelChrome();
-            return;
-        }
-
-        // Soft, wide shadow so the glass floats above the desktop.
+        // Soft, wide shadow so the wheel floats above the desktop.
         _root.Children.Add(new Ellipse
         {
             Width = DiscRadius * 2 + 56,
@@ -148,36 +130,26 @@ public sealed class ConvertWheel : Window
             IsHitTestVisible = false,
             Fill = new RadialGradientBrush(
             [
-                new GradientStop(Color.FromArgb(_p.Dark ? (byte)0x1C : (byte)0x10, 0, 0, 0), 0.72),
+                new GradientStop(Color.FromArgb(_p.Dark ? (byte)0x50 : (byte)0x28, 0, 0, 0), 0.72),
                 new GradientStop(Color.FromArgb(0, 0, 0, 0), 1),
             ]),
         });
 
-        _glassHost.Children.Add(_glass);
-        _root.Children.Add(_glassHost);
+        _root.Children.Add(new Ellipse
+        {
+            Width = DiscRadius * 2,
+            Height = DiscRadius * 2,
+            Fill = Theme.Brush(_p.GlassTint),
+            Stroke = Theme.Brush(_p.GlassRim),
+            StrokeThickness = 1,
+            IsHitTestVisible = false,
+        });
         _root.Children.Add(_wedgeLayer);
-
-        // The hub is a glass piece of its own; this only carries its hover tint.
         _hub.Fill = _hubFill;
+        _hub.Stroke = Theme.Brush(_p.WedgeEdge);
+        _hub.StrokeThickness = 1;
         _hub.IsHitTestVisible = false;
         _root.Children.Add(_hub);
-        BuildHubText();
-    }
-
-    /// <summary>Arcade: a solid pixel disc with a hard drop shadow, bevelled like an old game button.</summary>
-    void BuildPixelChrome()
-    {
-        var center = new Point(C, C);
-        var disc = PixelShape.Create(Size, _cell, PixelShape.Disc(center, DiscRadius));
-        _root.Children.Add(new Path { Data = disc.Body, Fill = Theme.Brush(Color.FromArgb(0x80, 0, 0, 0)), RenderTransform = new TranslateTransform(_cell * 2, _cell * 2), IsHitTestVisible = false });
-        _root.Children.Add(new Path { Data = disc.Body, Fill = Theme.Brush(_p.GlassTint), IsHitTestVisible = false });
-        _root.Children.Add(new Path { Data = disc.Outline, Fill = Theme.Brush(_p.GlassRim), IsHitTestVisible = false });
-        _root.Children.Add(_wedgeLayer);
-
-        var hub = PixelShape.Create(Size, _cell, PixelShape.Disc(center, HubRadius));
-        _root.Children.Add(new Path { Data = hub.Body, Fill = _hubFill, IsHitTestVisible = false });
-        _root.Children.Add(new Path { Data = hub.Light, Fill = Theme.Brush(Color.FromArgb(0x30, 255, 255, 255)), IsHitTestVisible = false });
-        _root.Children.Add(new Path { Data = hub.Dark, Fill = Theme.Brush(Color.FromArgb(0x55, 0, 0, 0)), IsHitTestVisible = false });
         BuildHubText();
     }
 
@@ -185,7 +157,7 @@ public sealed class ConvertWheel : Window
     {
         foreach (var (tb, size, font, weight, brush) in new[]
         {
-            (_hubTitle, _pixel ? 15.0 : 14.5, Theme.TitleFont, _pixel ? FontWeights.Normal : FontWeights.SemiBold, _p.Label),
+            (_hubTitle, 14.5, Theme.DisplayFont, FontWeights.SemiBold, _p.Label),
             (_hubSub, 11.5, Theme.TextFont, FontWeights.Normal, _p.SubLabel),
         })
         {
@@ -209,7 +181,6 @@ public sealed class ConvertWheel : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             IsHitTestVisible = false,
             Children = { _hubTitle, _hubSub, _dots },
-            Effect = _pixel ? null : new DropShadowEffect { BlurRadius = 8, ShadowDepth = 0, Opacity = 0.55, Color = Colors.Black },
         });
     }
 
@@ -230,10 +201,10 @@ public sealed class ConvertWheel : Window
         {
             var dot = new Rectangle
             {
-                Width = _pixel ? _cell * 2 : 5,
-                Height = _pixel ? _cell * 2 : 5,
-                RadiusX = _pixel ? 0 : 2.5,
-                RadiusY = _pixel ? 0 : 2.5,
+                Width = 5,
+                Height = 5,
+                RadiusX = 2.5,
+                RadiusY = 2.5,
                 Margin = new Thickness(2.5, 7, 2.5, 0),
             };
             _pageDots.Add(dot);
@@ -263,14 +234,12 @@ public sealed class ConvertWheel : Window
         var actions = PageActions;
         if (actions.Count == 0)
         {
-            // Empty glass ring: waiting for a drag to tell us what's coming, or nothing to offer.
+            // Empty ring: waiting for a drag to tell us what's coming, or nothing to offer.
             var ring = new Path
             {
-                Data = _pixel
-                    ? PixelShape.Create(Size, _cell, PixelShape.Wedge(new Point(C, C), InnerRadius, OuterRadius, 0, Math.PI * 2, Gap, _cell)).Body
-                    : WedgeGeometry.Create(new Point(C, C), InnerRadius, OuterRadius, 0, Math.PI * 2, Gap, Corner),
-                Fill = _pixel ? Theme.Brush(_p.WedgeRest) : Brushes.Transparent,
-                Stroke = null,
+                Data = WedgeGeometry.Create(new Point(C, C), InnerRadius, OuterRadius, 0, Math.PI * 2, Gap, Corner),
+                Fill = Theme.Brush(_p.WedgeRest),
+                Stroke = Theme.Brush(_p.WedgeEdge),
                 StrokeThickness = 1,
                 IsHitTestVisible = false,
             };
@@ -282,19 +251,18 @@ public sealed class ConvertWheel : Window
             for (int i = 0; i < actions.Count; i++)
             {
                 double start = -Math.PI / 2 - step / 2 + i * step;
-                var wedge = new Wedge(actions[i], start, start + step, _p, _accent, _pixel ? _cell : 0);
+                var wedge = new Wedge(actions[i], start, start + step, _p, _accent);
                 _wedges.Add(wedge);
                 _wedgeLayer.Children.Add(wedge.Container);
                 if (animate) wedge.AnimateIn(i * 14, fromAngle);
             }
         }
-        if (!_pixel && (_snapshot != null || _live != null)) RenderGlass();
         UpdateHub();
     }
 
     // ---- Opening, placing, closing ----
 
-    void PlaceAndCaptureGlass()
+    void Place()
     {
         var fromDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         var center = fromDevice.Transform(_centerPx);
@@ -305,72 +273,9 @@ public sealed class ConvertWheel : Window
         double margin = C - DiscRadius - 4;
         Left = Snap(Math.Clamp(center.X - C, area.Left - margin, area.Right - Size + margin));
         Top = Snap(Math.Clamp(center.Y - C, area.Top - margin, area.Bottom - Size + margin));
-        if (_pixel) return;
-
-        _glassPixels = Glass.ToPixels(this, new Rect(Left, Top, Size, Size));
-        if (LiveGlass.Enabled)
-        {
-            // Live: keep re-capturing what's behind us while we're open.
-            _live = new LiveGlass(this, source => _glass.Source = source);
-            _live.Start();
-            RenderGlass();
-            return;
-        }
-        // Snapshot what's behind us before we become visible; the glass bends this picture.
-        _snapshot = Glass.Capture(_glassPixels);
-        if (_snapshot == null)
-            _glassHost.Children.Add(Glass.Build(null, new EllipseGeometry(new Point(C, C), DiscRadius, DiscRadius), _p));
-        else
-            RenderGlass();
     }
 
-    /// <summary>
-    /// Renders the wedges and hub as liquid glass. Runs off the UI thread; the page's wedge count
-    /// decides the shapes, so a page switch renders again.
-    /// </summary>
-    void RenderGlass()
-    {
-        var snapshot = _snapshot;
-        var live = _live;
-        int version = ++_glassVersion;
-        int count = Math.Max(1, PageActions.Count);
-        int w = _glassPixels.Width, h = _glassPixels.Height;
-        double scale = w / Size;
-        var style = GlassStyle(_p, bezel: 20 * scale, refraction: 28 * scale, frost: 4);
-        var center = new Point(C * scale, C * scale);
-        double step = Math.PI * 2 / count;
-        var shape = GlassShapes.Union(
-            GlassShapes.Wedges(center, InnerRadius * scale, OuterRadius * scale, count, -Math.PI / 2 - step / 2, LiquidGap * scale, LiquidCorner * scale),
-            GlassShapes.Circle(center, HubRadius * scale));
-        System.Threading.Tasks.Task.Run(() => GlassPlan.Create(GlassShapes.Field(w, h, shape), w, h, style))
-            .ContinueWith(t =>
-            {
-                if (t.IsFaulted) { Log.Error("Liquid glass failed", t.Exception); return; }
-                var plan = t.Result;
-                // Live glass renders frames itself; a snapshot is rendered once, here.
-                var still = live == null && snapshot != null ? plan.Render(snapshot) : null;
-                Dispatcher.BeginInvoke(() =>
-                {
-                    if (version != _glassVersion) return;
-                    if (live != null) live.SetPlan(plan);
-                    else if (still != null) _glass.Source = still;
-                });
-            });
-    }
-
-    public static LiquidGlassStyle GlassStyle(Palette p, double bezel, double refraction, int frost = 5) => new()
-    {
-        Bezel = bezel,
-        Refraction = refraction,
-        Frost = frost,
-        // Dark mode darkens the glass a touch so white labels stay readable; light mode brightens it.
-        Tint = p.Dark ? Color.FromArgb(0x2C, 0x12, 0x10, 0x1C) : Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF),
-        Specular = 1.0,
-        ShadowOffset = bezel * 0.3,
-        ShadowBlur = bezel * 0.8,
-    };
-
-    /// <summary>Lands on a whole physical pixel, so pixel art and hairlines stay sharp.</summary>
+    /// <summary>Lands on a whole physical pixel, so hairlines stay sharp.</summary>
     static double Snap(double dip)
     {
         double scale = NativeMethods.SystemScale;
@@ -392,20 +297,12 @@ public sealed class ConvertWheel : Window
             _noFiles.Start();
         }
 
-        if (_pixel)
+        var pop = new DoubleAnimation(0.86, 1, TimeSpan.FromMilliseconds(280))
         {
-            // Scaling pixel art blurs it; the arcade wheel snaps open and lets the wedges drop in.
-            _rootScale.ScaleX = _rootScale.ScaleY = 1;
-        }
-        else
-        {
-            var pop = new DoubleAnimation(0.86, 1, TimeSpan.FromMilliseconds(280))
-            {
-                EasingFunction = new BackEase { Amplitude = 0.28, EasingMode = EasingMode.EaseOut },
-            };
-            _rootScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-            _rootScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-        }
+            EasingFunction = new BackEase { Amplitude = 0.28, EasingMode = EasingMode.EaseOut },
+        };
+        _rootScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        _rootScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170)));
         for (int i = 0; i < _wedges.Count; i++) _wedges[i].AnimateIn(40 + i * 16, -14);
     }
@@ -422,12 +319,9 @@ public sealed class ConvertWheel : Window
         if (_closing) return;
         _closing = true;
         var ease = new QuadraticEase { EasingMode = EasingMode.EaseIn };
-        if (!_pixel)
-        {
-            var shrink = new DoubleAnimation(_chosen ? 1.04 : 0.92, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
-            _rootScale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
-            _rootScale.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
-        }
+        var shrink = new DoubleAnimation(_chosen ? 1.04 : 0.92, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+        _rootScale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
+        _rootScale.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
         fade.Completed += (_, _) => Close();
         BeginAnimation(OpacityProperty, fade);
@@ -480,9 +374,7 @@ public sealed class ConvertWheel : Window
         if (hub != _hubHot)
         {
             _hubHot = hub;
-            var rest = _pixel ? _p.WedgeRest : Colors.Transparent;
-            var lit = _pixel ? Theme.Lighten(_p.WedgeRest, 0.08) : Color.FromArgb(0x26, 255, 255, 255);
-            var target = hub && HasTwoPages ? lit : rest;
+            var target = hub && HasTwoPages ? _p.RowHover : _p.WedgeRest;
             _hubFill.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(target, HoverTime));
             Cursor = hub && HasTwoPages && !dragging ? Cursors.Hand : null;
             UpdateHub();
@@ -517,7 +409,7 @@ public sealed class ConvertWheel : Window
         {
             SetHubTitleToFiles();
             _hubSub.Text = _wedges[_hover].Action.Hint;
-            _hubSub.Foreground = Theme.Brush(_pixel ? Theme.Lighten(_accent, 0.3) : Color.FromArgb(0xEE, 255, 255, 255));
+            _hubSub.Foreground = Theme.Brush(_p.Label);
         }
         else if (_files.Count == 0)
         {
@@ -696,50 +588,29 @@ public sealed class ConvertWheel : Window
         public Canvas Container { get; } = new() { Width = Size, Height = Size, IsHitTestVisible = false };
 
         readonly SolidColorBrush _fill, _label, _glyph;
-        readonly TranslateTransform _push = new(), _drop = new();
         readonly RotateTransform _spin = new(0, C, C);
         readonly ScaleTransform _pulse = new(1, 1, C, C);
-        readonly double _mid, _cell;
+        readonly double _mid;
         readonly Color _accent, _labelColor, _glyphColor;
-        Color _rest;
-        readonly DropShadowEffect? _glow;
-        readonly Path? _hardShadow;
-        bool Pixel => _cell > 0;
+        readonly Color _rest;
+        readonly DropShadowEffect _glow;
 
-        /// <param name="cell">Arcade pixel size in DIPs; 0 for the smooth glass wedge.</param>
-        public Wedge(BroAction action, double start, double end, Palette p, Color accent, double cell)
+        public Wedge(BroAction action, double start, double end, Palette p, Color accent)
         {
             Action = action;
             _accent = accent;
             _rest = p.WedgeRest;
             _labelColor = p.Label;
             _glyphColor = p.SubLabel;
-            _cell = cell;
             _mid = (start + end) / 2;
-            // Liquid glass wedges are clear until lit; the glass itself is rendered underneath.
-            if (!Pixel) _rest = Theme.WithAlpha(accent, 0);
             _fill = new SolidColorBrush(_rest);
             _label = new SolidColorBrush(p.Label);
             _glyph = new SolidColorBrush(p.SubLabel);
 
-            if (Pixel)
-            {
-                var shape = PixelShape.Create(Size, cell, PixelShape.Wedge(new Point(C, C), InnerRadius, OuterRadius, start, end, Gap, cell));
-                // A hard, offset shadow in a darker accent sits under the lit wedge, like a raised key.
-                var deep = Color.FromRgb((byte)(accent.R * 0.45), (byte)(accent.G * 0.45), (byte)(accent.B * 0.45));
-                _hardShadow = new Path { Data = shape.Body, Fill = Theme.Brush(deep), Opacity = 0, RenderTransform = new TranslateTransform(cell, cell) };
-                Container.Children.Add(_hardShadow);
-                Container.Children.Add(new Path { Data = shape.Body, Fill = _fill });
-                Container.Children.Add(new Path { Data = shape.Light, Fill = Theme.Brush(Color.FromArgb(0x30, 255, 255, 255)) });
-                Container.Children.Add(new Path { Data = shape.Dark, Fill = Theme.Brush(Color.FromArgb(0x55, 0, 0, 0)) });
-            }
-            else
-            {
-                _glow = new DropShadowEffect { Color = accent, BlurRadius = 26, ShadowDepth = 0, Opacity = 0 };
-                var geometry = WedgeGeometry.Create(new Point(C, C), InnerRadius, OuterRadius, start, end, LiquidGap, LiquidCorner);
-                // Lit, the glass takes on the accent colour (tinted glass), with a soft glow around it.
-                Container.Children.Add(new Path { Data = geometry, Fill = _fill, Effect = _glow });
-            }
+            _glow = new DropShadowEffect { Color = accent, BlurRadius = 22, ShadowDepth = 0, Opacity = 0 };
+            var geometry = WedgeGeometry.Create(new Point(C, C), InnerRadius, OuterRadius, start, end, Gap, Corner);
+            // Lit, the wedge takes on the file's colour, with a soft glow around it.
+            Container.Children.Add(new Path { Data = geometry, Fill = _fill, Stroke = Theme.Brush(p.WedgeEdge), StrokeThickness = 1, Effect = _glow });
 
             var content = BuildLabel(action);
             content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -750,7 +621,7 @@ public sealed class ConvertWheel : Window
             Canvas.SetTop(content, Snap(top));
             Container.Children.Add(content);
 
-            Container.RenderTransform = new TransformGroup { Children = { _pulse, _spin, _push, _drop } };
+            Container.RenderTransform = new TransformGroup { Children = { _pulse, _spin } };
         }
 
         FrameworkElement BuildLabel(BroAction action)
@@ -770,9 +641,9 @@ public sealed class ConvertWheel : Window
                 stack.Children.Add(new TextBlock
                 {
                     Text = action.Short,
-                    FontFamily = Pixel ? Theme.PixelFont : Theme.TextFont,
-                    FontSize = Pixel ? 12.5 : 11.5,
-                    FontWeight = Pixel ? FontWeights.Normal : FontWeights.Medium,
+                    FontFamily = Theme.TextFont,
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Medium,
                     Foreground = _label,
                     HorizontalAlignment = HorizontalAlignment.Center,
                 });
@@ -782,49 +653,26 @@ public sealed class ConvertWheel : Window
                 stack.Children.Add(new TextBlock
                 {
                     Text = action.Short,
-                    FontFamily = Pixel ? Theme.PixelFont : Theme.DisplayFont,
-                    FontSize = Pixel ? 17 : 15,
-                    FontWeight = Pixel ? FontWeights.Normal : FontWeights.SemiBold,
+                    FontFamily = Theme.DisplayFont,
+                    FontSize = 15,
+                    FontWeight = FontWeights.SemiBold,
                     Foreground = _label,
                     HorizontalAlignment = HorizontalAlignment.Center,
                 });
             }
-            // Clear glass shows whatever is behind it; a soft shadow keeps labels readable on anything.
-            if (!Pixel) stack.Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 0, Opacity = 0.55, Color = Colors.Black };
             return stack;
         }
 
         public void SetHot(bool hot)
         {
             var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-            var time = Pixel ? TimeSpan.FromMilliseconds(60) : HoverTime;
-            var lit = Pixel ? _accent : Theme.WithAlpha(_accent, 0xB0);
-            _fill.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot ? lit : _rest, time) { EasingFunction = ease });
-            // Arcade labels go dark on the bright key; glass labels go white.
-            var labelHot = Pixel ? Color.FromRgb((byte)(_accent.R * 0.18), (byte)(_accent.G * 0.18), (byte)(_accent.B * 0.18)) : Colors.White;
-            _label.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot ? labelHot : _labelColor, time));
-            _glyph.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot ? labelHot : _glyphColor, time));
+            _fill.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot ? _accent : _rest, HoverTime) { EasingFunction = ease });
+            // Labels go dark on the bright wedge.
+            var labelHot = Color.FromRgb((byte)(_accent.R * 0.14), (byte)(_accent.G * 0.14), (byte)(_accent.B * 0.14));
+            _label.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot ? labelHot : _labelColor, HoverTime));
+            _glyph.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot ? labelHot : _glyphColor, HoverTime));
 
-            if (Pixel)
-            {
-                _hardShadow!.Opacity = hot ? 1 : 0;
-                // Step outward two whole pixels, never landing in between.
-                double push = hot ? 2 : 0;
-                _push.BeginAnimation(TranslateTransform.XProperty, Steps(_push.X, Math.Round(push * Math.Cos(_mid)) * _cell));
-                _push.BeginAnimation(TranslateTransform.YProperty, Steps(_push.Y, Math.Round(push * Math.Sin(_mid)) * _cell));
-                return;
-            }
-
-            // The glass under the tint stays put, so the lit wedge glows rather than moves.
-            _glow!.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(hot ? 0.75 : 0, HoverTime));
-        }
-
-        DoubleAnimationUsingKeyFrames Steps(double from, double to)
-        {
-            var frames = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(70) };
-            frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(Math.Round((from + to) / 2 / _cell) * _cell, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(30))));
-            frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(70))));
-            return frames;
+            _glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(hot ? 0.45 : 0, HoverTime));
         }
 
         public void AnimateIn(int delayMs, double fromAngle)
@@ -833,16 +681,7 @@ public sealed class ConvertWheel : Window
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             Container.Opacity = 0;
             Container.BeginAnimation(UIElement.OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Pixel ? 120 : 200)) { BeginTime = delay, EasingFunction = ease });
-            if (Pixel)
-            {
-                // Drop in from three pixels up, one pixel per frame.
-                var frames = new DoubleAnimationUsingKeyFrames { BeginTime = delay, Duration = TimeSpan.FromMilliseconds(150) };
-                for (int i = 0; i <= 3; i++)
-                    frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(-(3 - i) * _cell, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(i * 50))));
-                _drop.BeginAnimation(TranslateTransform.YProperty, frames);
-                return;
-            }
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { BeginTime = delay, EasingFunction = ease });
             _spin.BeginAnimation(RotateTransform.AngleProperty,
                 new DoubleAnimation(fromAngle, 0, TimeSpan.FromMilliseconds(300)) { BeginTime = delay, EasingFunction = ease });
         }
@@ -851,20 +690,11 @@ public sealed class ConvertWheel : Window
         {
             var ease = new QuadraticEase { EasingMode = EasingMode.EaseIn };
             Container.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)) { EasingFunction = ease });
-            if (!Pixel)
-                _spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(toAngle, TimeSpan.FromMilliseconds(110)) { EasingFunction = ease });
+            _spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(toAngle, TimeSpan.FromMilliseconds(110)) { EasingFunction = ease });
         }
 
         public void Pulse()
         {
-            if (Pixel)
-            {
-                // Arcade press: the key sinks onto its shadow.
-                _push.BeginAnimation(TranslateTransform.XProperty, Steps(_push.X, _cell));
-                _push.BeginAnimation(TranslateTransform.YProperty, Steps(_push.Y, _cell));
-                _hardShadow!.Opacity = 0;
-                return;
-            }
             var bump = new DoubleAnimation(1, 1.035, TimeSpan.FromMilliseconds(90)) { AutoReverse = true };
             _pulse.BeginAnimation(ScaleTransform.ScaleXProperty, bump);
             _pulse.BeginAnimation(ScaleTransform.ScaleYProperty, bump);

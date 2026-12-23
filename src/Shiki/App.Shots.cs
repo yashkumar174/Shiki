@@ -14,8 +14,8 @@ using Shiki.UI;
 namespace Shiki;
 
 /// <summary>
-/// The screenshot pile: after a screenshot the cat offers to keep collecting; each one after joins
-/// the pile; Paste all puts them into the app you're in, one after another; on a web page,
+/// The screenshot pile: just after a screenshot the Shiki bar offers to keep collecting (nothing
+/// pops up by itself); each one after joins the pile; Paste all puts them into the app you're in, one after another; on a web page,
 /// "Capture whole page" scrolls it and adds it as screen-sized parts.
 /// </summary>
 public partial class App
@@ -24,6 +24,7 @@ public partial class App
     ShotTray? _shotTray;
     /// <summary>The screenshot offered but not collected yet.</summary>
     string? _offeredShot;
+    DateTime _offeredAt;
     /// <summary>The window the last screenshot was taken of (for "whole page").</summary>
     IntPtr _shotWindow;
     CancellationTokenSource? _pageCapture;
@@ -63,8 +64,6 @@ public partial class App
         Remove = ShotStack.Remove,
         StopCapture = () => _pageCapture?.Cancel(),
         SkinId = () => _settings.Cat,
-        CatArea = () => _buddy is { IsVisible: true } b ? b.BodyDip() : null,
-        CatAway = () => _buddy?.Away ?? new Vector(0, -1),
     };
 
     string? PageApp => _shotWindow != IntPtr.Zero && PageCapture.IsPage(_shotWindow) ? PageCapture.AppName(_shotWindow) : null;
@@ -79,16 +78,18 @@ public partial class App
             AiLog.Write("shots", $"added a screenshot ({ShotStack.Shots.Count} in the pile)");
             return;
         }
-        // Not collecting: only real screenshots are offered (not every picture copied from an app).
+        // Not collecting: remembered for the Shiki bar, with nothing popping up. Only real screenshots
+        // (not every picture copied from an app).
         if (!picture.FromScreenshotTool) return;
         _shotWindow = picture.Window;
         _offeredShot = ShotStack.Save(picture.Png);
-        Tray().ShowOffer(_offeredShot, PageApp);
+        _offeredAt = DateTime.Now;
     }
 
     void CollectShots()
     {
         if (_offeredShot == null) return;
+        Tray();
         ShotStack.Start([_offeredShot]);
         _offeredShot = null;
         AiLog.Write("shots", "started collecting screenshots");

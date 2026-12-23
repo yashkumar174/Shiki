@@ -37,7 +37,7 @@ public sealed class SnipWindow : Window
     {
         var virtualScreen = System.Windows.Forms.SystemInformation.VirtualScreen;
         _screenPx = new Int32Rect(virtualScreen.X, virtualScreen.Y, virtualScreen.Width, virtualScreen.Height);
-        _shot = Glass.Capture(_screenPx);
+        _shot = ScreenPicture.Capture(_screenPx);
 
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -62,7 +62,7 @@ public sealed class SnipWindow : Window
         _sizeText.FontSize = 12;
         _sizeText.Foreground = Brushes.White;
         _size.Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x10, 0x10, 0x14));
-        _size.CornerRadius = new CornerRadius(Theme.Arcade ? 0 : 6);
+        _size.CornerRadius = new CornerRadius(6);
         _size.Padding = new Thickness(8, 3, 8, 4);
         _size.Child = _sizeText;
         _canvas.Children.Add(_size);
@@ -70,7 +70,7 @@ public sealed class SnipWindow : Window
         var hint = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xD8, 0x10, 0x10, 0x14)),
-            CornerRadius = new CornerRadius(Theme.Arcade ? 0 : 18),
+            CornerRadius = new CornerRadius(18),
             Padding = new Thickness(16, 8, 16, 9),
             IsHitTestVisible = false,
             Child = new TextBlock

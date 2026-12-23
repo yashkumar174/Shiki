@@ -21,10 +21,10 @@ namespace Shiki.UI;
 /// </summary>
 public sealed class NotesPill : Window
 {
-    const double PillWidth = 360;
+    const double PillWidth = 316;
 
     readonly MeetingSession _session;
-    readonly DashKit _k = new(DashPalette.Night);
+    readonly DashKit _k = new(DashPalette.Now);
     readonly TextBlock _time, _status;
     readonly Border _meMeter, _themMeter;
     readonly StackPanel _lines = new() { Margin = new Thickness(14, 2, 14, 12) };
@@ -101,20 +101,25 @@ public sealed class NotesPill : Window
         var card = new Border
         {
             Margin = new Thickness(12),
-            Background = DashKit.B(Color.FromArgb(0xF4, p.Card.R, p.Card.G, p.Card.B)),
+            Background = DashKit.B(p.Card),
             BorderBrush = DashKit.B(p.Line),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(18),
+            CornerRadius = new CornerRadius(14),
             Child = stack,
             Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Direction = 270, Opacity = 0.45 },
         };
         // Drag it out of the way by its empty parts.
-        card.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
+        card.MouseLeftButtonDown += (_, e) => 
+        {
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            var from = new Point(Left, Top);
+            DragMove();
+            // Put somewhere by hand: it stays there.
+            if (Math.Abs(Left - from.X) + Math.Abs(Top - from.Y) > 8) BesideCat.Remove(this);
+        };
         Content = card;
 
-        var area = SystemParameters.WorkArea;
-        Left = area.Left + (area.Width - Width) / 2;
-        Top = area.Top + 4;
+        BesideCat.Add(this, 12, rank: 4);
 
         SourceInitialized += (_, _) =>
         {

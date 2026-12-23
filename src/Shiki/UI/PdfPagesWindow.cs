@@ -192,7 +192,7 @@ public sealed class PdfPagesWindow : Window
         {
             Margin = new Thickness(10),
             Padding = new Thickness(8),
-            CornerRadius = new CornerRadius(_p.Pixel ? 0 : 10),
+            CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(2),
             BorderBrush = Brushes.Transparent,
             Background = Theme.Brush(_p.RowHover),

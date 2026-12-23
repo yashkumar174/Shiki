@@ -18,7 +18,7 @@ Press means tap and let go; hold means keep it down.
 - [ ] **A web page**: on any page in Chrome, press: Summarise this page (Claude), Capture the whole page, Ask about this page.
 - [ ] **A message box**: open Notepad, type something, close it, and when it asks "Save?", press Alt+Space: "Explain this message".
 - [ ] **In a call**: during a Meet/Zoom/Teams call (mic on), press: "Take meeting notes".
-- [ ] **After a screenshot**: Win+Shift+S a snip, then press: "Keep collecting screenshots".
+- [ ] **After a screenshot**: Win+Shift+S a snip: nothing pops up. Press Alt+Space within 3 minutes: "Collect more".
 - [ ] **Your app's menu doesn't open**: after Alt+Space in Notepad or File Explorer, letting go doesn't highlight the app's menu bar.
 - [ ] **Settings → Shortcuts**: "Shiki key" is listed and changeable; the "Extra shortcuts" switch turns the old per-tool shortcuts on and off (Ctrl+Alt+R etc. stop/start working).
 
@@ -34,7 +34,9 @@ Press means tap and let go; hold means keep it down.
 ## 3. Doing things on websites (Claude)
 
 - [ ] "Go to httpbin.org/forms/post and order a large pizza for Riya": Shiki's browser window opens, fills the form, and **asks** before Submit. Say No once (it stops), then again and Yes.
-- [ ] "Open github.com and tell me my repositories": it hands you the sign-in ("your turn"); sign in, Yes; it carries on. Ask again later: no sign-in needed.
+- [ ] "Open github.com and tell me my repositories": it hands you the sign-in ("Your turn"); sign in and wait: it carries on by itself. Ask again later: no sign-in needed.
+- [ ] "Book a bus from Mumbai to Pune tomorrow night": it stops at the seats ("Your turn: pick a seat"). Pick one, change your mind, then leave it: a few seconds later it carries on. Stop it before paying, or say "stop".
+- [ ] While it waits, say or type "done": it carries on at once.
 - [ ] "Log in to github with password test1234": it refuses to type the password.
 - [ ] Press Stop on the pill during a task: it stops.
 - [ ] "Find the cheapest wireless earbuds under 2000 on Flipkart": the browser starts **at once** (no card, no wait for the chat) and the answer comes into the chat.
@@ -88,6 +90,10 @@ Press means tap and let go; hold means keep it down.
 - [ ] Drag the cat to the top (it hangs on a trapeze) and to a side wall (it slides down after a moment).
 - [ ] Double-click: the dashboard; right-click: the menu.
 - [ ] Rename a cat on the Cats page.
+
+- [ ] Convert a file and copy a colour: the cards are beside the cat, all in the same look. Drag the cat to another edge while one is open: it comes along.
+- [ ] Open the chat, then convert a file: the card doesn't cover the chat.
+- [ ] `Shiki.exe --agent-test popups`: where cards go, what makes way, when a handed-over step counts as done; the log ends "0 failed".
 
 ## 8. Writing help (Claude)
 

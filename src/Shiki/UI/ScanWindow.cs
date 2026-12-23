@@ -44,7 +44,6 @@ public sealed class ScanWindow : Window
     }
 
     readonly Palette _p = Theme.Editor;
-    readonly bool _pixel = Theme.Editor.Pixel;
     readonly List<Page> _pages = [];
     int _index;
     ScanFilter _filter = ScanFilter.Color;
@@ -77,7 +76,6 @@ public sealed class ScanWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Theme.Brush(Color.FromRgb(_p.Surface.R, _p.Surface.G, _p.Surface.B));
         UseLayoutRounding = true;
-        if (_pixel) TextOptions.SetTextRenderingMode(this, TextRenderingMode.Aliased);
 
         var accent = Theme.Accent(FileKind.Image);
         _outline.Stroke = Theme.Brush(accent);
@@ -321,7 +319,7 @@ public sealed class ScanWindow : Window
         var side = new DockPanel { Margin = new Thickness(22, 24, 22, 22), LastChildFill = false };
 
         var top = new StackPanel();
-        top.Children.Add(Text("Scan", Theme.DisplayFont, 22, _p.Text, _pixel ? FontWeights.Normal : FontWeights.SemiBold));
+        top.Children.Add(Text("Scan", Theme.DisplayFont, 22, _p.Text, FontWeights.SemiBold));
         _status.FontFamily = Theme.TextFont;
         _status.FontSize = 12.5;
         _status.Foreground = Theme.Brush(_p.SubtleText);
@@ -427,8 +425,8 @@ public sealed class ScanWindow : Window
         {
             Background = background,
             BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(_pixel ? 2 : 1.5),
-            CornerRadius = new CornerRadius(_pixel ? 0 : 8),
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(icon ? 8 : 12, 7, icon ? 8 : 12, 8),
             Margin = new Thickness(0, 0, stretch ? 0 : 6, stretch ? 8 : 6),
             Cursor = Cursors.Hand,

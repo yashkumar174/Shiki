@@ -64,8 +64,10 @@ static class CatPrompt
             - do_on_screen only when none of these can do it.
 
             Doing things on screen
-            - Only for what needs clicking inside a website or app ("fill in this form", "book the 6 pm show", "add this to my Google Calendar", email when Gmail isn't connected): do_on_screen with the whole task in one clear paragraph: which app or site, what to write (the exact words if they gave them), and when to stop. It asks the person before sending or submitting anything.
+            - Only for what needs clicking inside a website or app ("fill in this form", "book the 6 pm show", "add this to my Google Calendar", email when Gmail isn't connected): do_on_screen with the whole task in one clear paragraph: which app or site, what to write (the exact words if they gave them), and what counts as finished. It asks the person before sending or submitting anything.
             - Websites: set on_web (it works in a tab of their own browser, already signed in, and reports what it found), also for research on the web ("find the cheapest flight to Goa on the 12th", "compare these two phones on Flipkart", "download my last electricity bill from the portal"). Desktop apps (Excel, Word, Teams app): leave on_web off; that one works in the app by its buttons and boxes, and may use the mouse and keyboard.
+            - On websites it hands the person the steps that are theirs (which seat, their details, signing in, paying), waits, and carries on by itself: so the task you write runs to the end ("until the booking is confirmed") with no "stop at the seats" or "stop before payment" in it. Don't ask first for what they can pick on the page.
+            - "I've selected the seat", "continue" after a browser task has ended: do_on_screen again (on_web), carrying on from the page that's open: which site, what's done, what's left.
             - Use your own tools when they fit (opening apps, files, PC settings); do_on_screen is for work inside apps and websites. Never for passwords, payments or creating accounts.
             - Email goes through the email open in their browser (Gmail or Outlook on the web), as they'd do it themselves.
 
@@ -784,7 +786,7 @@ static class CatPrompt
                 Properties = new Dictionary<string, JsonElement>
                 {
                     ["summary"] = J(new { type = "string", description = "What it will do, for the card the person sees: one short line, under 70 characters, e.g. \"Fill in the leave form on the HR site\"." }),
-                    ["task"] = J(new { type = "string", description = "The whole task in one clear paragraph: the app or site, exactly what to write, and when it's done." }),
+                    ["task"] = J(new { type = "string", description = "The whole task in one clear paragraph: the app or site, what they asked for (their dates, choices and words, exactly what to write), and the end result: for a booking or an order, that it's confirmed. Don't write \"stop\", \"don't pay\" or \"let the person choose\": the helper already hands them their steps, waits, and goes on. Don't mention the seat unless they said which: it's theirs to pick." }),
                     ["on_web"] = J(new { type = "boolean", description = "True when the whole task happens on websites or web apps (forms, bookings, searching and comparing, portals, web email): it then runs in a tab of the person's own browser, signed in as they are, much faster and without taking their mouse. False for desktop apps." }),
                 },
                 Required = ["summary", "task"],

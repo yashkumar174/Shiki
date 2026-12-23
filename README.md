@@ -194,6 +194,7 @@ Tell the cat what you want in plain English: *"merge the PDFs I downloaded today
 - **Works in apps by their buttons** (2.67.0): for tasks in desktop apps, Shiki reads the window in front as a numbered list of its words, buttons and boxes (Windows UI Automation, 50-200 ms) and uses them directly, so the mouse mostly stays still; screenshots and the mouse are for apps that draw their own content. Buttons that send, delete, pay, install and the like are blocked until you say yes, and password and code boxes are never typed into. Tests: `Shiki.exe --agent-test controls`, `apps`, `read`, `mail <task>`.
 - **Acts while it thinks** (2.68.0): on websites and in apps, each step starts the moment Claude has written it, instead of after the whole answer. The standard web tasks take about a third less time than in 2.65. It waits properly for pages that are still loading, fills in date and time boxes, and keeps the last three pages in view, so comparing several goes quicker. When a task goes well, the way there (sites, apps and button names, never what was typed) is remembered on your PC for the next one like it: Settings → *Remember how tasks were done* turns that off and forgets them.
 - **Disk clean-up**: say "free up some space", or open *Free up disk space* from Tools or the Shiki key. It finds what's safe to delete on the Windows drive (temporary files nobody has touched for a week, crash reports, browsers' saved copies of websites, npm, pip and NuGet downloads), with sizes and ticks, and deletes only after you say yes. It leaves anything recent or in use, never follows links to other folders, keeps Word and Excel files someone left in a temporary folder, and never ticks the Recycle Bin by itself. Your own biggest files are listed with a *Show* button and never deleted. When the drive is nearly full (under 10 GB, or under 5% on a big one) a note says how much can go, every three days at most; switch it off in Settings.
+- **Quieter, in one look, beside the cat** (2.70.0): everything Shiki shows by itself is one kind of card, sits beside the cat wherever the cat is, and follows it. Plain notes make way for the next one, at most three stay, and notes that told you what you could already see are gone. On websites, a step that's yours (a seat, a sign-in, paying) is handed to you, and Shiki carries on by itself when it sees you've finished; "done" or "stop" work by voice or in the chat too. Screenshots no longer pop anything up: *Collect more* is in the Shiki bar for a few minutes after one. The glass and arcade looks are gone.
 - **Log**: everything the cat was asked, searched, proposed and ran is written in plain words to `%LOCALAPPDATA%\Shiki\cat-log.txt` (*Open the cat's log* in Settings).
 
 ## The cat's moods
@@ -231,27 +232,11 @@ Dev aid: `Shiki.exe cat <sleep|startle|purr|grumpy|strain|party>` acts out a moo
 - Three cats to choose from in the menu: **Mochi** (calico), **Latte** (Siamese) and **Sky** (white and pale blue).
 - The art is drawn as text grids in `UI/CatSprites.cs` (one character per pixel, poses are small patches on top). `Shiki.exe --export-sprites <folder>` writes every frame as PNG.
 
-## Looks
+## Look
 
-Pick one in the menu:
+One look for the wheel, the menu and every card: solid ink blue-black at night, a pale sky by day, with moonlight blue for what you press. It follows the dashboard's light or dark. Cards are placed by `UI/BesideCat.cs`: next to the cat, clear of the chat, the voice pill and each other, always on the screen.
 
-- **Arcade** (default): pixel wheel with stepped, bevelled wedges and hard shadows, Pixelify Sans, square menus and toasts with a block progress bar. Everything is drawn on whole screen pixels so it stays sharp.
-- **Glass**: Apple-style liquid glass. Each wedge, the hub, the menu and the toasts are separate glass pieces that bend what's behind them at their rims, with a rim light, slight frost, a saturation lift and a soft shadow. Segoe UI Variable. Follows the Windows light/dark setting.
-
-### How the liquid glass works
-
-`UI/LiquidGlass.cs` does on the CPU what the open-source web versions do with SVG displacement maps or WebGL shaders ([kube.io's write-up](https://kube.io/blog/liquid-glass-css-svg/), [liquidGL](https://github.com/naughtyduk/liquidGL), [liquid-glass-react](https://github.com/rdev/liquid-glass-react)):
-
-1. Take a snapshot of the screen behind the popup (before it appears).
-2. Describe each shape as a signed distance field (`GlassShapes`: circles, rounded rectangles, ring slices).
-3. Give the rim a convex squircle profile, `f(x) = (1 − (1 − x)⁴)^¼`, and bend each ray by Snell's law (air 1.0 → glass 1.5). The sideways offset says where to sample the snapshot, so the rims bend the desktop and the middle stays clear. Red and blue are sampled slightly apart for a hint of colour fringing.
-4. Frost a little, lift saturation, tint, then add a specular rim light from the upper left (and a softer one on the far side) plus a soft drop shadow.
-
-**Live glass.** The glass follows what's behind it while a popup is open (a video playing, a window moving). Each glass window is excluded from screen capture (`SetWindowDisplayAffinity`, it stays visible on screen), so `LiveGlass` can keep grabbing the area behind it on a background thread. Everything that depends only on the shape (refraction offsets, rim light, shadow) is worked out once in a `GlassPlan`; each frame then only halves and frosts the snapshot and resamples it, and only when the background actually changed. Roughly 7 ms of maths plus about 15 ms for the Windows screen grab per frame, so 25–40 fps depending on size.
-
-Side effect: while live glass is on, the wheel, menu and toasts don't appear in screenshots or screen recordings. Turn off *Glass follows what's behind* in the menu to get a still snapshot instead (and show up in recordings). For a frame dump while tuning, set `CONVERTEDBRO_GLASS_DUMP` to a folder.
-
-The hovered wedge is lit in the colour of the file type: tangerine for images, iris for video, mint for audio, coral for PDF. Design tokens live in `UI/Theme.cs`.
+The hovered wedge is lit in the colour of the file type: tangerine for images, iris for video, mint for audio, coral for PDF. Design tokens live in `UI/Theme.cs` and `UI/Dashboard/DashTheme.cs`.
 
 ## Build and run
 
@@ -313,7 +298,7 @@ src/Shiki/
           MediaTools (FFmpeg), PdfTools (PDFium + PDFsharp), SizeTools, TextTools (Windows OCR),
           ScanTools, Cutout (background removal, ONNX Runtime), FormPhotos, ArchiveTools, QrTools, JobRunner, OutputPaths
   Shell/  SingleInstance (mutex + pipe), ContextMenuRegistrar, GlobalMouseHook, StartupRegistration, Hotkeys, ExplorerSelection
-  UI/     CatWindow, CatSprites, ConvertWheel, ScanWindow, CutoutWindow, FormPhotoWindow, ColourPickerWindow, QrWindow, BroMenu, ToastWindow, TrayIcon, Theme, Glass, LiquidGlass, PixelShape, WedgeGeometry, BroArt
+  UI/     CatWindow, CatSprites, ConvertWheel, ScanWindow, CutoutWindow, FormPhotoWindow, ColourPickerWindow, QrWindow, BroMenu, ToastWindow, TrayIcon, BesideCat, Theme, WedgeGeometry, BroArt
   Assets/ Fonts/PixelifySans.ttf (SIL Open Font License, see OFL.txt)
 ```
 

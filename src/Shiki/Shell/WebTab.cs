@@ -101,6 +101,23 @@ public sealed class WebTab
         return ("", "");
     }
 
+    /// <summary>What the person has been doing in the tab themselves (fresh: from now on). Empty while it's between pages.</summary>
+    public async Task<Core.Ai.Handover.Glance> Glance(bool fresh, CancellationToken ct)
+    {
+        try
+        {
+            var seen = await Page("touched", ct, 5, fresh);
+            if (seen.ValueKind == JsonValueKind.Object)
+            {
+                long ago = seen.GetProperty("ago").GetInt64();
+                return new(seen.GetProperty("href").GetString() ?? "", ago < 0 ? null : TimeSpan.FromMilliseconds(ago), seen.GetProperty("moving").GetBoolean(), seen.GetProperty("framed").GetBoolean(), seen.GetProperty("sum").GetString() ?? "");
+            }
+        }
+        catch (BrowserException) { }
+        // An older extension in the browser: only the address tells.
+        return new((await Where(ct)).Href, null, false, false, "");
+    }
+
     /// <summary>Waits (up to ms) for the tab to start on another page: a new address, or loading. True if it did.</summary>
     async Task<bool> Moved((string Href, string State) before, int ms, CancellationToken ct)
     {

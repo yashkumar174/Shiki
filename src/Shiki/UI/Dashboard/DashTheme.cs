@@ -42,6 +42,9 @@ public sealed record DashPalette(
         Accent: Rgb(0x5AB9FC), AccentEdge: Rgb(0x3A9EE6), AccentText: Rgb(0x06111F),
         Danger: Rgb(0xFF7A6B));
 
+    /// <summary>The look in use: every popup by the cat matches the dashboard.</summary>
+    public static DashPalette Now => Theme.EditorDark ? Night : Light;
+
     /// <summary>The cat's eyes: its level, its streak, the cat itself. Never a button.</summary>
     public static readonly Color Eye = Rgb(0xF2C14E);
 

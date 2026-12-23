@@ -398,7 +398,7 @@ public sealed class WritingPanel : Window
     void CopyAndClose(string text)
     {
         try { Clipboard.SetText(text); } catch (Exception) { }
-        ToastHost.Show(ToastWindow.Message("Copied", "Paste it with Ctrl+V."));
+        ToastHost.Show(ToastWindow.Brief("Copied"));
         Close();
     }
 

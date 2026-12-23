@@ -155,6 +155,12 @@ public partial class App
             [
                 new("Explain it", "\uE946", () => InWindow(now, ExplainError)),
             ]);
+        if (_offeredShot != null && !ShotStack.Collecting && DateTime.Now - _offeredAt < TimeSpan.FromMinutes(3))
+            return new BarContext("You just took a screenshot", null,
+            [
+                new("Collect more", "\uE710", CollectShots),
+                .. (now.WebPage ? [new BarAction("Capture page", "\uE7B5", () => { _shotWindow = PageCapture.PageWindow(now.Window); InWindow(now, () => _ = CaptureWholePage()); })] : Array.Empty<BarAction>()),
+            ]);
         if (now.WebPage)
             return new BarContext($"This page in {now.AppName}", null,
             [
@@ -171,11 +177,6 @@ public partial class App
                 new("Paste all", "\uE77F", () => _ = PasteAllShots()),
                 new("As one", "\uE7C5", () => _ = PasteShotsAsOne()),
                 new("Clear", "\uE74D", () => { ShotStack.Clear(); _offeredShot = null; _shotTray?.Vanish(); }),
-            ]);
-        if (_offeredShot != null)
-            return new BarContext("You just took a screenshot", null,
-            [
-                new("Collect more", "\uE7B5", CollectShots),
             ]);
         // Nothing in particular: the screen tools.
         return new BarContext("Quick tools", null,

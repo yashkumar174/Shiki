@@ -39,7 +39,7 @@ public sealed class ColourPickerWindow : Window
     {
         var virtualScreen = System.Windows.Forms.SystemInformation.VirtualScreen;
         _screenPx = new Int32Rect(virtualScreen.X, virtualScreen.Y, virtualScreen.Width, virtualScreen.Height);
-        var shot = Glass.Capture(_screenPx);
+        var shot = ScreenPicture.Capture(_screenPx);
         if (shot != null)
         {
             var bgra = new FormatConvertedBitmap(shot, PixelFormats.Bgra32, null, 0);
@@ -73,17 +73,16 @@ public sealed class ColourPickerWindow : Window
         inside.Children.Add(_zoom);
         inside.Children.Add(GridLines());
         inside.Children.Add(centre);
-        bool pixel = Theme.Arcade;
         _loupe = new Border
         {
             Child = inside,
             BorderBrush = Brushes.White,
-            BorderThickness = new Thickness(pixel ? 3 : 2),
-            CornerRadius = new CornerRadius(pixel ? 0 : 14),
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(14),
             Background = Brushes.Black,
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = pixel ? 0 : 14, ShadowDepth = pixel ? 5 : 0, Opacity = 0.6 },
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 },
         };
-        if (!pixel) inside.Clip = new RectangleGeometry(new Rect(0, 0, LoupeSize, LoupeSize), 12, 12);
+        inside.Clip = new RectangleGeometry(new Rect(0, 0, LoupeSize, LoupeSize), 12, 12);
 
         var labelRow = new StackPanel { Orientation = Orientation.Horizontal };
         labelRow.Children.Add(_chip);
@@ -91,7 +90,7 @@ public sealed class ColourPickerWindow : Window
         _label = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x14, 0x14, 0x18)),
-            CornerRadius = new CornerRadius(pixel ? 0 : 8),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(9, 5, 10, 6),
             Margin = new Thickness(0, 8, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,

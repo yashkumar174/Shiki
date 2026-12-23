@@ -65,7 +65,7 @@ public sealed class PlayerView
             actions.Children.Add(k.IconButton("\uE946", () => { Pause(); details(path); }, "Details: when, where, camera, quality (I)", 14, p.Muted));
         actions.Children.Add(k.IconButton("\uE72D", () => { if (Window.GetWindow(head) is { } w) Shell.ShareSheet.Share(w, [path]); }, "Share", 14, p.Muted));
         actions.Children.Add(k.IconButton("\uE8A7", () => Launch(path, null), "Open in your usual player", 14, p.Muted));
-        actions.Children.Add(k.IconButton("\uE8C8", () => { ClipboardTools.CopyFiles([path]); ToastHost.Show(ToastWindow.Message("Copied", System.IO.Path.GetFileName(path))); }, "Copy", 14, p.Muted));
+        actions.Children.Add(k.IconButton("\uE8C8", () => { ClipboardTools.CopyFiles([path]); ToastHost.Show(ToastWindow.Brief("Copied")); }, "Copy", 14, p.Muted));
         actions.Children.Add(k.IconButton("\uE838", () => Launch("explorer.exe", $"/select,\"{path}\""), "Show in folder", 14, p.Muted));
         var convert = k.Button("Convert…", () => { Pause(); host.Convert([path]); }, DashKit.Pill.Quiet, "\uE895", 13);
         convert.Padding = new Thickness(14, 7, 14, 8);

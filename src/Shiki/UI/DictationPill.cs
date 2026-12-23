@@ -18,7 +18,7 @@ namespace Shiki.UI;
 public sealed class DictationPill : Window
 {
     readonly Dictation _dictation;
-    readonly DashKit _k = new(DashPalette.Night);
+    readonly DashKit _k = new(DashPalette.Now);
     readonly TextBlock _text;
     readonly Waveform _wave;
 
@@ -48,7 +48,7 @@ public sealed class DictationPill : Window
         };
         _text = _k.Text("", 14, p.Text);
         _text.Margin = new Thickness(12, 0, 4, 1);
-        _text.MaxWidth = 520;
+        _text.MaxWidth = 380;
         _text.VerticalAlignment = VerticalAlignment.Center;
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 8, 16, 8) };
         row.Children.Add(mic);
@@ -56,10 +56,10 @@ public sealed class DictationPill : Window
         Content = new Border
         {
             Margin = new Thickness(12),
-            Background = DashKit.B(Color.FromArgb(0xF4, p.Card.R, p.Card.G, p.Card.B)),
+            Background = DashKit.B(p.Card),
             BorderBrush = DashKit.B(p.Line),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(22),
+            CornerRadius = new CornerRadius(14),
             Child = row,
             Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Direction = 270, Opacity = 0.45 },
         };
@@ -69,24 +69,17 @@ public sealed class DictationPill : Window
             var hwnd = new WindowInteropHelper(this).Handle;
             SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x08000000 | 0x80);
         };
-        SizeChanged += (_, _) => Place();
+        BesideCat.Add(this, 12, rank: 0);
         _dictation.Changed += Refresh;
         Closed += (_, _) => _dictation.Changed -= Refresh;
         Refresh();
-    }
-
-    void Place()
-    {
-        var area = SystemParameters.WorkArea;
-        Left = area.Left + (area.Width - ActualWidth) / 2;
-        Top = area.Bottom - ActualHeight - 6;
     }
 
     void Refresh()
     {
         var partial = _dictation.Partial;
         // The newest words, if it's getting long.
-        if (partial.Length > 90) partial = "…" + partial[^89..];
+        if (partial.Length > 56) partial = "…" + partial[^55..];
         _text.Text = partial.Length > 0 ? partial : _dictation.Status;
         _text.Foreground = DashKit.B(partial.Length > 0 ? _k.P.Text : _k.P.Muted);
         _wave.Level = _dictation.Level;
