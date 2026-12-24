@@ -88,6 +88,8 @@ public sealed class Settings
     public bool AllNotes { get; set; }
     /// <summary>Hide card numbers, Aadhaar, PAN, passwords and keys in text before it goes to Claude.</summary>
     public bool PrivacyGuard { get; set; } = true;
+    /// <summary>PowerShell by asking for it: looking runs at once, changing something shows the command first.</summary>
+    public bool RunCommands { get; set; } = true;
     /// <summary>Keep a private index of what's inside documents, so they can be found by their words.</summary>
     public bool SearchInsideFiles { get; set; } = true;
     /// <summary>What the cat wears (an unlocked accessory id), or null.</summary>

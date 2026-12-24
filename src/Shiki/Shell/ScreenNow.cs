@@ -35,6 +35,15 @@ public sealed record ScreenNow(
         "WindowsTerminal", "cmd", "powershell", "pwsh", "wt", "code", "devenv", "idea64", "pycharm64", "rider64", "studio64", "Shiki",
     };
 
+    static readonly HashSet<string> Terminals = new(StringComparer.OrdinalIgnoreCase) { "WindowsTerminal", "wt", "cmd", "powershell", "pwsh", "conhost", "OpenConsole", "mintty", "wsl", "PuTTY" };
+
+    /// <summary>A command window has the keyboard: what's typed there runs, with no card to say yes to.</summary>
+    public static bool TerminalInFront()
+    {
+        var window = NativeMethods.GetForegroundWindow();
+        return Terminals.Contains(AppOf(window)) || Class(window) is "ConsoleWindowClass" or "CASCADIA_HOSTING_WINDOW_CLASS";
+    }
+
     public static async Task<ScreenNow> Read()
     {
         var window = NativeMethods.GetForegroundWindow();

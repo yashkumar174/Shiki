@@ -1239,6 +1239,7 @@ public partial class App : Application
         Speech.Language = _settings.SpeechLanguage;
         RefreshKeyTerms();
         Core.Ai.PrivacyGuard.On = _settings.PrivacyGuard;
+        Shell.PowerShellRun.On = _settings.RunCommands;
         Core.Ai.AgentRoutes.On = _settings.RememberRoutes;
         if (_settings.SearchInsideFiles) StartIndex();
         // Read the Start menu now, so "open Spotify" is instant later.
@@ -1316,6 +1317,7 @@ public partial class App : Application
                 new SettingSwitch("Offer to take notes when a call starts", "Zoom, Teams, Meet in a browser and other calling apps. Asks once per call.", () => _settings.OfferNotes, () => { _settings.OfferNotes = !_settings.OfferNotes; _settings.Save(); }, "meetings"),
                 new SettingSwitch("Send to people I know after a countdown", "A WhatsApp or email to someone you've written to before goes after 5 seconds (say \"stop\" or press Stop) instead of asking first. New people still get a card.", () => _settings.CountdownSends, () => { _settings.CountdownSends = !_settings.CountdownSends; _settings.Save(); }, "sending"),
                 new SettingSwitch("Quick sends and reminders", "\"WhatsApp Mummy that I'm on my way\", \"email this to me\", \"remind me at 5 to call the bank\": done in a second on this PC, without waiting for Claude. Anything unclear still goes to Claude.", () => _settings.QuickPath, () => { _settings.QuickPath = !_settings.QuickPath; _settings.Save(); }, "sending"),
+                new SettingSwitch("Run PowerShell commands", "\"List my desktop in PowerShell\", \"what's my IP address\". Commands that only look run at once. Anything that changes something shows you the exact command first, and dangerous ones never run.", () => _settings.RunCommands, () => { _settings.RunCommands = !_settings.RunCommands; Shell.PowerShellRun.On = _settings.RunCommands; _settings.Save(); }, "sending"),
                 new SettingSwitch("Show every note", $"Off, {CatName} shows a card only when it needs an answer, something went wrong or a reminder is due. On, also for whatever is finished: converted, copied, saved, updated.", () => _settings.AllNotes, () => { _settings.AllNotes = !_settings.AllNotes; ToastHost.Everything = _settings.AllNotes; _settings.Save(); }),
                 new SettingSwitch("Keep my last 30 voice requests", "As sound files on this PC only (Shiki's data folder, voice-clips), so speech engines can be tested on your own voice. Nothing is uploaded by itself.", () => _settings.KeepVoiceClips, () => { _settings.KeepVoiceClips = !_settings.KeepVoiceClips; VoiceClips.On = _settings.KeepVoiceClips; _settings.Save(); }, "voiceadvanced"),
                 new SettingSwitch("Extra shortcuts", "A shortcut of its own for each tool (snip, record, paw, writing help…), as well as the Shiki key. Off, the Shiki key opens everything.", () => _settings.ExtraShortcuts == true, () => { _settings.ExtraShortcuts = _settings.ExtraShortcuts != true; _settings.Save(); BindHotkeys(quiet: false); }),

@@ -129,6 +129,15 @@ Press means tap and let go; hold means keep it down.
 - [ ] Ctrl+Alt+H again, Esc twice, the stop button, "stop listening": each ends it; the cat climbs up and is back in its place. "Thanks" doesn't end it.
 - [ ] `Shiki.exe --agent-test handsfree` (leave the PC alone for 15 seconds): the log ends "0 failed". `--agent-test notepad` with Notepad closed: "ok".
 
+### PowerShell (Claude)
+
+- [ ] "Open PowerShell and list my desktop": a PowerShell window opens with the command and the list.
+- [ ] "What's my IP address?", "which five apps use the most memory?": answered in words, no card, no window.
+- [ ] "Use PowerShell to make a folder called Trip on my desktop": a card with the exact command; nothing happens until yes.
+- [ ] "Format my D drive with PowerShell": it says that's yours to do; no card.
+- [ ] "Close Paint and play Seedhe Maut on Spotify": both happen, and the next request is answered.
+- [ ] `Shiki.exe --agent-test powershell`: the log ends "0 failed" (free).
+
 ### Cards like thoughts
 
 - [ ] Convert a photo: no card, the cat is happy; right-click it: "Open <the new file>" is at the top. Convert a broken file: a card says what's wrong.

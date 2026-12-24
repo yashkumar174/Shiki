@@ -570,6 +570,7 @@ public sealed class ComputerAgent : IAgentStatus
             }
             case "type_into":
             {
+                NotATerminal();
                 var text = Str(input, "text") ?? "";
                 NoCardNumbers(text);
                 Set(text.Length > 24 ? "Typing…" : $"Typing \"{text}\"…");
@@ -581,6 +582,7 @@ public sealed class ComputerAgent : IAgentStatus
                 return await controls.Choose(n ?? throw new ArgumentException("n is needed"), Str(input, "option") ?? "", ct);
             case "press_keys":
             {
+                NotATerminal();
                 var keys = Str(input, "keys") ?? "";
                 await Approve(() => controls.RiskOfKeys(keys));
                 Set($"Pressing {keys}…");
@@ -593,6 +595,13 @@ public sealed class ComputerAgent : IAgentStatus
                 Set("Switching windows…");
                 return await controls.Switch(Str(input, "title") ?? "", ct);
         }
+    }
+
+    /// <summary>Commands go through the chat, which shows them first: nothing is typed into a command window from here.</summary>
+    static void NotATerminal()
+    {
+        if (Shell.ScreenNow.TerminalInFront())
+            throw new InvalidOperationException("A command window is in front. Nothing is typed there from here: commands are run by asking for them in the chat, where the person sees them first. Switch to the right window, or finish and say so.");
     }
 
     // Apps that are mostly a canvas, by the name after the window's title in the list.
@@ -704,6 +713,7 @@ public sealed class ComputerAgent : IAgentStatus
                 break;
             case "type":
             {
+                NotATerminal();
                 var typed = Str(input, "text") ?? "";
                 NoCardNumbers(typed);
                 if (_controls != null && await Task.Run(_controls.KeyboardInSecret, _stop.Token))
@@ -715,6 +725,7 @@ public sealed class ComputerAgent : IAgentStatus
                 break;
             }
             case "key":
+                NotATerminal();
                 if (_controls != null) await Approve(() => _controls.RiskOfKeys(modifiers ?? ""));
                 Set($"Pressing {modifiers}…");
                 _screen.Key(modifiers ?? "", input.TryGetProperty("repeat", out var repeat) ? repeat.GetInt32() : 1);

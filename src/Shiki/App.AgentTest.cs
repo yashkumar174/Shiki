@@ -62,6 +62,9 @@ public partial class App
             case "disk-ask" when args.Length > 1:
                 await DiskAsk(string.Join(" ", args[1..]));
                 break;
+            case "powershell":
+                await PowerShellTest();
+                break;
             case "asks":
                 await AsksTest();
                 break;
