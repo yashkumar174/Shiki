@@ -256,6 +256,9 @@ public sealed class ComputerAgent : IAgentStatus
         },
     ];
 
+    /// <summary>How many messages from the start won't change any more, given those still to be cut short.</summary>
+    internal static int Stable(IEnumerable<int> toCut, int count) => toCut.DefaultIfEmpty(count).Min();
+
     /// <summary>Does the task; returns what happened, for the chat.</summary>
     public async Task<string> Run(string task, string key)
     {
@@ -294,6 +297,8 @@ public sealed class ComputerAgent : IAgentStatus
                     _messages[old.Index] = new UserMessageParam { Content = old.Short };
                     _older[o] = old with { Done = true };
                 }
+                // Everything before the oldest window or picture still shown whole stays as it is from now on.
+                int stable = Stable(_older.Where(o => !o.Done).Select(o => o.Index), _messages.Count);
                 var results = new List<ContentBlockParam>();
                 string? summary = null;
                 // An action failed (or the person said no): the rest of this turn is called off.
@@ -306,7 +311,7 @@ public sealed class ComputerAgent : IAgentStatus
                 bool pictured = false, drew = false;
                 var doing = TimeSpan.Zero;
                 // Each action is done as it comes, while Claude is still writing the next.
-                var reply = await brain.Ask(System(width, height, _controls != null), _controls != null ? [.. ListTools, .. Tools] : Tools, _messages, async use =>
+                var reply = await brain.Ask(System(width, height, _controls != null), _controls != null ? [.. ListTools, .. Tools] : Tools, _messages, stable, async use =>
                 {
                     var clock = global::System.Diagnostics.Stopwatch.StartNew();
                     unlisted = null;
@@ -497,7 +502,7 @@ public sealed class ComputerAgent : IAgentStatus
                 }
                 var uses = reply.Uses;
                 Doing += doing;
-                Log.Info($"Agent turn {turn + 1} ({brain.Now.Model}): thinking {reply.Took.TotalMilliseconds:0} ms ({reply.SentIn:N0} tokens in, {reply.Out:N0} out), doing {doing.TotalMilliseconds:0} ms ({uses.Count} actions)");
+                Log.Info($"Agent turn {turn + 1} ({brain.Now.Model}): thinking {reply.Took.TotalMilliseconds:0} ms ({reply.SentIn:N0} tokens in, {reply.Cached:N0} of them cached, {reply.Out:N0} out), doing {doing.TotalMilliseconds:0} ms ({uses.Count} actions)");
                 _messages.Add(new UserMessageParam { Content = results });
                 bool picture = pictured || uses.Any(u => u.Name is "screenshot" or "zoom");
                 if (picture || brief.Count > 0)

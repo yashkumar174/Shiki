@@ -177,6 +177,8 @@ public sealed class WebAgent : IAgentStatus
                         _messages[_older[o].Index] = new UserMessageParam { Content = _older[o].Short };
                         _older[o] = (_older[o].Index, _older[o].Short, true);
                     }
+                // The oldest page still whole is cut short next, once there are enough after it.
+                int stable = ComputerAgent.Stable(_older.Count + 1 > KeepPages ? _older.Where(o => !o.Done).Select(o => o.Index) : [], _messages.Count);
                 var results = new List<ToolResultBlockParam>();
                 string? summary = null;
                 bool worked = true, failed = false;
@@ -193,7 +195,7 @@ public sealed class WebAgent : IAgentStatus
                 }
                 var doing = TimeSpan.Zero;
                 // Each action is done as it comes, while Claude is still writing the next.
-                var reply = await brain.Ask(System(), Tools, _messages, async use =>
+                var reply = await brain.Ask(System(), Tools, _messages, stable, async use =>
                 {
                     // The browser has to be there before anything is done in it.
                     await opening;

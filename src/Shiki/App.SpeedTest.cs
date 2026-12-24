@@ -43,7 +43,7 @@ public partial class App
     /// <param name="alone">Run on its own beside a running Shiki: its settings file is left alone.</param>
     async Task RunSpeedTest(string label, bool alone = false)
     {
-        if (_speedTesting || ClaudeKey.Read() is not { } key) { Log.Info("speed-test: already running, or no Claude key"); return; }
+        if (_speedTesting || ClaudeKey.ForTests() is not { } key) { Log.Info("speed-test: already running, or no Claude key"); return; }
         _speedTesting = true;
         var folder = Path.Combine(Log.DataDir, "speed-tests");
         Directory.CreateDirectory(folder);

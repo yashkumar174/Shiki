@@ -422,7 +422,7 @@ public partial class App
     /// <summary>The web agent books a seat on the practice site; the test picks the seat and pays (only on that page), and never answers a question about it.</summary>
     async Task SeatTest(string? task = null)
     {
-        if (ClaudeKey.Read() is not { } key) { Log.Info("seat-test: no Claude key"); return; }
+        if (ClaudeKey.ForTests() is not { } key) { Log.Info("seat-test: no Claude key"); return; }
         using var server = new HttpListener();
         server.Prefixes.Add("http://127.0.0.1:47813/");
         server.Start();

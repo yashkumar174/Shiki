@@ -22,6 +22,7 @@ public partial class App
 {
     async Task RunAgentTest(string[] args)
     {
+        ClaudeKey.Testing = true;
         // Which model to test: quick, thinking (quick, with thinking) or careful; unset, as in real use.
         AgentBrain.Only = Environment.GetEnvironmentVariable("SHIKI_MIND") switch { "quick" => AgentBrain.Quick, "thinking" => AgentBrain.QuickThinking, "careful" => AgentBrain.Careful, _ => null };
         // Routes only with a file of the test's own: the person's are never read or changed by a test.
@@ -61,6 +62,9 @@ public partial class App
                 break;
             case "disk-ask" when args.Length > 1:
                 await DiskAsk(string.Join(" ", args[1..]));
+                break;
+            case "cost":
+                CostTest();
                 break;
             case "powershell":
                 await PowerShellTest();
@@ -305,7 +309,7 @@ public partial class App
     /// <summary>A longer job for the agent, on the practice form: boxes, ticks, a drop-down and a list to scroll.</summary>
     async Task AgentFormTest()
     {
-        if (ClaudeKey.Read() is not { } key) { Log.Info("agent-form: no key"); return; }
+        if (ClaudeKey.ForTests() is not { } key) { Log.Info("agent-form: no key"); return; }
         var form = new PracticeForm();
         var (window, handle) = Practice("Practice form", form, 520, 640);
         await Task.Delay(400);
@@ -323,7 +327,7 @@ public partial class App
 
     async Task AgentWindowTest(string task, bool yes)
     {
-        if (ClaudeKey.Read() is not { } key) { Log.Info("agent-window: no key"); return; }
+        if (ClaudeKey.ForTests() is not { } key) { Log.Info("agent-window: no key"); return; }
         var sandbox = new AgentSandbox();
         var (window, handle) = Practice("Practice mail", sandbox.Root, 1300, 840);
         await Task.Delay(400);

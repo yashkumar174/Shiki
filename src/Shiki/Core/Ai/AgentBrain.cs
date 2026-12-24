@@ -43,8 +43,60 @@ public sealed class AgentBrain(string key)
     public int Turns { get; private set; }
     public TimeSpan Thinking { get; private set; }
 
-    /// <summary>Asks for the next step. Each action goes to act as soon as it's complete, one at a time, in order.</summary>
-    public async Task<AgentReply> Ask(string system, List<ToolUnion> tools, List<MessageParam> messages, Func<AgentUse, Task> act, CancellationToken stop)
+    // Where the last request's part to keep ended, and whether Claude takes such marks at all.
+    int _kept;
+    bool _marks = true;
+
+    /// <summary>
+    /// Asks for the next step. Each action goes to act as soon as it's complete, one at a time, in order.
+    /// The first "stable" messages won't change any more: Claude keeps those, with the instructions, and
+    /// reads them again for a twentieth of the price. (Older screens are cut to a line later on, so
+    /// keeping everything up to the end meant paying extra every step for something never read again.)
+    /// </summary>
+    public async Task<AgentReply> Ask(string system, List<ToolUnion> tools, List<MessageParam> messages, int stable, Func<AgentUse, Task> act, CancellationToken stop)
+    {
+        try
+        {
+            var reply = await AskOnce(system, tools, _marks ? Marked(messages, _kept, stable) : messages, act, stop);
+            _kept = stable;
+            return reply;
+        }
+        catch (Anthropic.Exceptions.AnthropicBadRequestException ex) when (_marks && ex.Message.Contains("cache", StringComparison.OrdinalIgnoreCase))
+        {
+            // Refused before anything was done: the same step again, plainly.
+            Log.Error("Claude refused the marks for what to keep; going on without them", ex);
+            _marks = false;
+            return await AskOnce(system, tools, messages, act, stop);
+        }
+    }
+
+    /// <summary>
+    /// The conversation with a mark at the end of each part to keep: the one from the step before
+    /// (to read it again, however much came after) and the new one. The messages themselves stay as they are.
+    /// </summary>
+    internal static List<MessageParam> Marked(List<MessageParam> messages, params int[] ends)
+    {
+        var marked = messages.ToList();
+        foreach (int end in ends.Distinct())
+        {
+            if (end < 1 || end > messages.Count) continue;
+            var blocks = CatChat.Blocks(messages[end - 1]).ToList();
+            for (int i = blocks.Count - 1; i >= 0; i--)
+            {
+                // (Thinking can't carry one, and the computer's own actions are left as they came.)
+                ContentBlockParam? with = blocks[i].TryPickText(out var text) && text.Text.Length > 0 ? text with { CacheControl = new CacheControlEphemeral() }
+                    : blocks[i].TryPickToolResult(out var result) && result.ToolsetName == null ? result with { CacheControl = new CacheControlEphemeral() }
+                    : blocks[i].TryPickToolUse(out var use) && use.ToolsetName == null ? use with { CacheControl = new CacheControlEphemeral() } : null;
+                if (with == null) continue;
+                blocks[i] = with;
+                marked[end - 1] = messages[end - 1].TryPickAssistant(out _) ? new AssistantMessageParam { Content = blocks } : new UserMessageParam { Content = blocks };
+                break;
+            }
+        }
+        return marked;
+    }
+
+    async Task<AgentReply> AskOnce(string system, List<ToolUnion> tools, List<MessageParam> messages, Func<AgentUse, Task> act, CancellationToken stop)
     {
         // One slow answer mustn't hang the agent: two minutes per step at most.
         using var step = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -71,13 +123,12 @@ public sealed class AgentBrain(string key)
             {
                 Model = Now.Model,
                 MaxTokens = 8000,
-                System = new List<TextBlockParam> { new() { Text = system } },
+                System = new List<TextBlockParam> { new() { Text = system, CacheControl = _marks ? new CacheControlEphemeral() : null } },
                 Tools = tools,
                 Messages = messages,
                 // Low effort: quick steps; every action shows what came of it, so mistakes are seen.
                 OutputConfig = new OutputConfig { Effort = Effort.Low },
                 Thinking = Now.Thinks ? new ThinkingConfigAdaptive() : new ThinkingConfigDisabled(),
-                CacheControl = new CacheControlEphemeral(),
             }, step.Token).CollectAsync(aggregator))
             {
                 if (ev.TryPickContentBlockStart(out var start))

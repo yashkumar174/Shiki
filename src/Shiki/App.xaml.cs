@@ -3125,7 +3125,7 @@ public partial class App : Application
 
     async System.Threading.Tasks.Task AgentSandboxTest(string task)
     {
-        if (ClaudeKey.Read() is not { } key) { Log.Info("agent-sandbox: no key"); return; }
+        if (ClaudeKey.ForTests() is not { } key) { Log.Info("agent-sandbox: no key"); return; }
         var sandbox = new AgentSandbox();
         var agent = new ComputerAgent(sandbox,
             question => { Log.Info($"agent-sandbox: ASKED \"{question.Question}\" -> yes"); return System.Threading.Tasks.Task.FromResult(true); },

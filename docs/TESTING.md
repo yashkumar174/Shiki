@@ -138,6 +138,13 @@ Press means tap and let go; hold means keep it down.
 - [ ] "Close Paint and play Seedhe Maut on Spotify": both happen, and the next request is answered.
 - [ ] `Shiki.exe --agent-test powershell`: the log ends "0 failed" (free).
 
+### Tests and your Claude credit
+
+Tests started with `--agent-test` can't read your Claude key. The ones that ask Claude (`web`, `acts`, `draw`, `seat`, `disk-ask`, `mail`, `mail-no`, `form`, `pictures`) only run with a key of their own in `SHIKI_TEST_KEY`.
+
+- [ ] `Shiki.exe --agent-test cost`: the log ends "0 failed" (free).
+- [ ] "Open Notepad and write a three-line poem about rain", then the log: from the second "Agent turn" on, "of them cached" is not 0.
+
 ### Cards like thoughts
 
 - [ ] Convert a photo: no card, the cat is happy; right-click it: "Open <the new file>" is at the top. Convert a broken file: a card says what's wrong.

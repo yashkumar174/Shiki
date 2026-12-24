@@ -163,7 +163,7 @@ public partial class App
     /// <summary>The agent on a pretend Paint; the picture it made is saved to look at. Uses Claude credit.</summary>
     async Task DrawTest(string file, string task)
     {
-        if (ClaudeKey.Read() is not { } key) { Log.Info("draw-test: no key"); return; }
+        if (ClaudeKey.ForTests() is not { } key) { Log.Info("draw-test: no key"); return; }
         var paint = new PaintSandbox();
         var (window, handle) = Practice("Practice canvas", paint.Root, 1300, 840);
         await Task.Delay(400);

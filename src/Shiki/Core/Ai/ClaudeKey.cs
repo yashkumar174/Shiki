@@ -14,7 +14,14 @@ public static class ClaudeKey
 
     public static bool Exists => Store.Exists;
     public static string? Hint => Store.Hint;
-    public static string? Read() => Store.Read();
+    public static string? Read() => Testing ? ForTests() : Store.Read();
+
+    /// <summary>This Shiki was started for a test: the person's key can't be read at all, so no test can spend their credit.</summary>
+    public static bool Testing { get; set; }
+
+    /// <summary>Tests that ask Claude run only on a key of their own, never on the person's.</summary>
+    public static string? ForTests() => Environment.GetEnvironmentVariable("SHIKI_TEST_KEY") is { Length: > 0 } key ? key : null;
+
     public static void Save(string key) => Store.Save(key);
     public static void Remove() => Store.Remove();
 }
