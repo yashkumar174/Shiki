@@ -351,7 +351,7 @@ public partial class App : Application
                         Log.Info($"names-test: \"{heardName}\" sounds like: {string.Join(" | ", People.SoundsLike(heardName))}");
                     if (args.Length > 2 && args[1] == "learn") People.Learn(args[2], args[3]);
                     Log.Info($"names-test: fix \"send the photos to Rhea\" -> \"{People.Fix("send the photos to Rhea")}\"");
-                    Log.Info($"names-test: known tausif@example.com={People.Known("tausif@example.com")} 919000000001={People.Known("919000000001")} someone@new.com={People.Known("someone@new.com")}");
+                    Log.Info($"names-test: known riya@example.com={People.Known("riya@example.com")} 919000000001={People.Known("919000000001")} someone@new.com={People.Known("someone@new.com")}");
                 });
                 break;
             case "whatsapp-read-test":

@@ -60,7 +60,7 @@ public static class Addresses
     static readonly string[] Numbers = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
     /// <summary>
-    /// An address in something said aloud ("nine eight seven…", "98765 43210", "tausif dot ansari at
+    /// An address in something said aloud ("nine eight seven…", "98765 43210", "riya dot sharma at
     /// gmail dot com"), as it would be typed; null when there isn't one.
     /// </summary>
     public static string? FromSpeech(AddressKind kind, string said)

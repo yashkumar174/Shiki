@@ -50,6 +50,7 @@
     <Content Include="Assets\phone\Shiki-phone.apk" Link="phone\Shiki-phone.apk" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\cities.tsv.gz" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\browser-extension\**\*" Link="browser-extension\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\licenses\*" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\tools\ffmpeg\**\*" Link="tools\ffmpeg\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

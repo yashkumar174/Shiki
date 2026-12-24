@@ -35,7 +35,7 @@ The year stamp is big, in the pixel face, top left, and ticks over like an odome
 | 1 | 6.0–8.0 | A thin line across the dark field, a tiny label in its middle | ‹ your desktop has a cat › | G |
 | 2 | 8.0–9.6 | The pixel cat (Mochi, named **melloo**) drops onto the line, lands, blinks | | G (`v3/cat/mochi-*.png`) |
 | 3 | 9.6–12.4 | Typed with a block cursor, one under the other | **Say it.** / It happens**.** (moonlight dot) | G |
-| 4 | 12.4–16.0 | Curves fan out from the cat to five labelled nodes, each with a small pictogram (no brand logos) | WhatsApp Mummy "on my way" · play Seedhe Maut · email the invoice to Tausif · 3 photos from my iPhone · remind me at 5 | G |
+| 4 | 12.4–16.0 | Curves fan out from the cat to five labelled nodes, each with a small pictogram (no brand logos) | WhatsApp Mummy "on my way" · play Seedhe Maut · email the invoice to Riya · 3 photos from my iPhone · remind me at 5 | G |
 | 5 | 16.0–18.6 | The voice pill, close: the waveform moves, then the words type in | play Seedhe Maut for me | S `pill-words.png`, `pill-listening.png`, animated in G |
 | 6 | 18.6–21.0 | The chat card: "Two things, one go", then the WhatsApp number card | | R `chat.webm` |
 | 7 | 21.0–22.2 | Moonlight rings pulse out from the card | done. | G |
